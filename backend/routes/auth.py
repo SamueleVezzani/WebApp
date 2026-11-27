@@ -25,6 +25,9 @@ def register():
     if len(password) < 8:
         return jsonify({"error": "la password deve essere lunga almeno 8 caratteri"}), 400
 
+    if len(bio)>300:
+        return jsonify({"error":"la bio è troppo lunga"}), 400
+
     existing_user_username = User.query.filter_by(username=username).first()
     existing_user_email = User.query.filter_by(email=email).first()
 
@@ -39,10 +42,12 @@ def register():
     try:
         db.session.add(new_user)
         db.session.commit()
-        login_user(new_user)  # fa il login del nuovo utente subito dopo la sua registrazione
     except SQLAlchemyError:
         db.session.rollback()
         return jsonify({"error": "Errore durante la registrazione dell'utente."}), 500
+
+    login_user(new_user)  # fa il login del nuovo utente subito dopo la sua registrazione
+
 
     return jsonify({
         "message": "Registrazione completata con successo",
@@ -72,3 +77,16 @@ def login():
         "message": "Login effettuato con successo.",
         "user": user_schema.dump(user)
     }), 200
+
+
+@auth_bp.route("/logout", methods=["POST"])
+@login_required
+def logout():
+    logout_user()
+    return jsonify({"message":"Logout effettuato con successo"}), 200
+
+
+@auth_bp.route("/me", methods=["GET"])
+@login_required
+def me():
+    return jsonify({"user": user_schema.dump(current_user)}), 200

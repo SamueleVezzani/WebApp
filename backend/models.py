@@ -15,7 +15,7 @@ class User(UserMixin, db.Model):
     username: Mapped[str] = mapped_column(unique=True)
     email: Mapped[str] = mapped_column(unique=True)
     area: Mapped[str] = mapped_column(index=True)
-    bio: Mapped[str | None] = mapped_column(nullable=True)
+    bio: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
     # contatori per valutare affidabilità user
     sheets_count: Mapped[int] = mapped_column(default=0)
