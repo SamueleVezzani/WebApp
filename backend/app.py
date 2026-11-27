@@ -46,3 +46,7 @@ def rate_limit_handler(e):
     return jsonify({
         "error": "Troppe richieste effettuate. Riprova tra qualche istante."
     }), 429
+
+
+if __name__ == "__main__": 
+    app.run(debug=True)

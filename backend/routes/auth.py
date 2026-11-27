@@ -61,7 +61,7 @@ def login():
     if not email or not password:
         return jsonify({"error": "Email e password sono obbligatorie"}), 400
 
-    user = User.query.filter_by((email == email)).first()
+    user = User.query.filter_by(email=email).first()
 
     if not user or not user.check_password(password):
         return jsonify({"error": "email o password non validi"}), 401

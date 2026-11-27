@@ -7,9 +7,13 @@ from flask_marshmallow import Marshmallow
 from flask_migrate import Migrate
 
 db = SQLAlchemy()
+
 migrate = Migrate()
+
 login_manager = LoginManager()
+
 cache = Cache()
+
 ma = Marshmallow()
 
 limiter = Limiter(

@@ -2,9 +2,8 @@ from flask_login import UserMixin
 from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 from werkzeug.security import generate_password_hash, check_password_hash
-from datetime import datetime, timezone
-
-from extensions import db, login_manager
+import datetime
+from extensions import db
 
 
 class User(UserMixin, db.Model):
@@ -68,7 +67,7 @@ class ExerciseSheet(db.Model):
     solution_rating_avg: Mapped[float] = mapped_column(default=0.0)  # Media stelline (1.0 - 5.0)
     solution_ratings_count: Mapped[int] = mapped_column(default=0)  # Numero totale recensioni
     downloads_count: Mapped[int] = mapped_column(default=0)
-    created_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(timezone.utc))
+    created_at: Mapped[datetime.datetime] = mapped_column(default=lambda: datetime.datetime.now(datetime.timezone.utc))
 
     # relazioni
     user: Mapped["User"] = db.relationship("User", back_populates="uploaded_sheets")
@@ -83,7 +82,7 @@ class ExerciseSheet(db.Model):
 class SheetDownload(db.Model):
     # attributi
     id: Mapped[int] = mapped_column(primary_key=True)
-    downloaded_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(timezone.utc))
+    downloaded_at: Mapped[datetime.datetime] = mapped_column(default=lambda: datetime.datetime.now(datetime.timezone.utc))
     user_id: Mapped[int] = mapped_column(ForeignKey("user.id"))
     sheet_id: Mapped[int] = mapped_column(ForeignKey("exercise_sheet.id"))
 
@@ -101,7 +100,7 @@ class SheetComment(db.Model):
     body: Mapped[str] = mapped_column(
         db.String(2000))  # circa 300 parole in italiano e serve controllo python per questo
     exercise_reference: Mapped[str | None] = mapped_column(nullable=True)  # es "Esercizio 3, punto b"
-    created_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(timezone.utc))
+    created_at: Mapped[datetime.datetime] = mapped_column(default=lambda: datetime.datetime.now(datetime.timezone.utc))
 
     # relazioni
     sheet: Mapped["ExerciseSheet"] = db.relationship("ExerciseSheet", back_populates="comments")
@@ -118,7 +117,7 @@ class SolutionRating(db.Model):
     sheet_id: Mapped[int] = mapped_column(ForeignKey("exercise_sheet.id"))
 
     rating: Mapped[int]  # Da 1 a 5 "stelline"
-    created_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(timezone.utc))
+    created_at: Mapped[datetime.datetime] = mapped_column(default=lambda: datetime.datetime.now(datetime.timezone.utc))
 
     # relazioni
     user: Mapped["User"] = db.relationship("User", back_populates="solution_ratings")
