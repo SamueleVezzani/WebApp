@@ -1,19 +1,18 @@
-from flask_sqlalchemy import SQLAlchemy
-
+from flask_login import UserMixin
 from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, timezone
 
-db = SQLAlchemy()
+from extensions import db, login_manager
 
 
-class User(db.Model):
+class User(UserMixin, db.Model):
     # attributi
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(unique=True)
     email: Mapped[str] = mapped_column(unique=True)
-    area: Mapped[str | None] = mapped_column(nullable=True)
+    area: Mapped[str]
     bio: Mapped[str | None] = mapped_column(nullable=True)
 
     # contatori per valutare affidabilità user

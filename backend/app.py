@@ -1,25 +1,48 @@
 import os
-import uuid
+from flask import Flask, jsonify
+import flask_cors
 
-from flask import Flask, jsonify, request, send_from_directory
-from flask_cors import CORS
-from flask_migrate import Migrate
-from sqlalchemy.exc import SQLAlchemyError
-from werkzeug.utils import secure_filename
-
-# Importiamo l'istanza db e i modelli definiti in models.py
-from models import db, User
+from extensions import db, migrate, login_manager, cache, ma, limiter
+from models import User
+from routes.auth import auth_bp
 
 app = Flask(__name__)
-CORS(app)
+flask_cors.CORS(app)
 
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret-key-cambia-in-produzione")
-app.config.from_mapping(SQLALCHEMY_DATABASE_URI="sqlite:///app.db")
+app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///app.db"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+app.config["CACHE_TYPE"] = "SimpleCache"
+app.config["CACHE_DEFAULT_TIMEOUT"] = 60
 
-UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "uploads")
+UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../uploads")
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 
+# Inizializzazione delle estensioni da extensions.py
 db.init_app(app)
-migrate = Migrate(app, db, render_as_batch=True)
+migrate.init_app(app, db, render_as_batch=True)
+login_manager.init_app(app)
+cache.init_app(app)
+ma.init_app(app)
+limiter.init_app(app)
+
+# Registrazione dei Blueprint
+app.register_blueprint(auth_bp)
+
+
+@login_manager.user_loader
+def load_user(user_id):
+    return db.session.get(User, int(user_id))
+
+
+@login_manager.unauthorized_handler
+def unauthorized():
+    return jsonify({"error": "Devi effettuare l'accesso per accedere a questa risorsa"}), 401
+
+
+@app.errorhandler(429)
+def rate_limit_handler(e):
+    return jsonify({
+        "error": "Troppe richieste effettuate. Riprova tra qualche istante."
+    }), 429
