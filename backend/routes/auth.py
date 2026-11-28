@@ -1,8 +1,8 @@
 from flask import Blueprint, request, jsonify
 from flask_login import login_user, logout_user, login_required, current_user
-from extensions import db, limiter
-from models import User
-from schemas import user_schema
+from backend.extensions import db, limiter
+from backend.models import User
+from backend.schemas import user_schema
 from sqlalchemy.exc import SQLAlchemyError
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api")

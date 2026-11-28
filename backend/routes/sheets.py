@@ -1,11 +1,10 @@
 from flask import Blueprint, request, jsonify
 from flask_login import login_user, logout_user, login_required, current_user
-from extensions import db, limiter
-from models import User
-from schemas import user_schema, sheets_schema
+from backend.extensions import db, limiter
+from backend.models import User, ExerciseSheet
+from backend.schemas import user_schema, sheets_schema
 from sqlalchemy import case, func, or_ 
 from sqlalchemy.exc import SQLAlchemyError
-from models import ExerciseSheet
 
 sheets_bp = Blueprint("sheets", __name__, url_prefix="/api")
 
@@ -96,3 +95,6 @@ def list_sheets():
         "total": total,
         "total_pages": total_pages,
     }), 200
+
+
+

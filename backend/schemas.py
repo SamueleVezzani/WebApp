@@ -1,6 +1,6 @@
-from extensions import ma
+from backend.extensions import ma
 from marshmallow import fields
-from models import User, ExerciseSheet, SheetComment
+from backend.models import User, ExerciseSheet, SheetComment
 
 
 class UserSchema(ma.SQLAlchemyAutoSchema):

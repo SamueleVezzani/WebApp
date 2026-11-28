@@ -1,0 +1,58 @@
+import os
+from flask import Flask, jsonify
+import flask_cors
+
+from backend.extensions import db, migrate, login_manager, cache, ma, limiter
+from backend.models import User, ExerciseSheet  # noqa: F401 (necessario per Alembic)
+from backend.routes.auth import auth_bp
+from backend.routes.sheets import sheets_bp
+
+
+def create_app():
+    app = Flask(__name__)
+    flask_cors.CORS(app)
+
+    app.config["SECRET_KEY"] = os.environ.get(
+        "SECRET_KEY", "dev-secret-key-cambia-in-produzione"
+    )
+    app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
+        "DATABASE_URL",
+        "postgresql+psycopg://sheets_user:dev_password@localhost:5432/sheets_db",
+    )
+    app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+    app.config["CACHE_TYPE"] = "SimpleCache"
+    app.config["CACHE_DEFAULT_TIMEOUT"] = 60
+
+    # Root del progetto (una cartella sopra backend/)
+    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    upload_folder = os.path.join(project_root, "uploads")
+    os.makedirs(upload_folder, exist_ok=True)
+    app.config["UPLOAD_FOLDER"] = upload_folder
+
+    # Inizializzazione estensioni
+    db.init_app(app)
+    migrate.init_app(app, db, render_as_batch=True)
+    login_manager.init_app(app)
+    cache.init_app(app)
+    ma.init_app(app)
+    limiter.init_app(app)
+
+    # Blueprint
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(sheets_bp)
+
+    @login_manager.user_loader
+    def load_user(user_id):
+        return db.session.get(User, int(user_id))
+
+    @login_manager.unauthorized_handler
+    def unauthorized():
+        return jsonify({"error": "Devi effettuare l'accesso per accedere a questa risorsa"}), 401
+
+    @app.errorhandler(429)
+    def rate_limit_handler(e):
+        return jsonify({
+            "error": "Troppe richieste effettuate. Riprova tra qualche istante."
+        }), 429
+
+    return app

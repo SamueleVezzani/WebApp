@@ -1,8 +1,8 @@
 from flask_login import UserMixin
-from sqlalchemy import ForeignKey, String, CheckConstraint, DateTime
+from sqlalchemy import ForeignKey, String, CheckConstraint, DateTime, Index
 from sqlalchemy.orm import Mapped, mapped_column
 from werkzeug.security import generate_password_hash, check_password_hash
-from extensions import db
+from backend.extensions import db
 import datetime
 
 class User(UserMixin, db.Model):
@@ -53,6 +53,22 @@ class ExerciseSheet(db.Model):
             "(solution_file_path IS NOT NULL AND solution_file_hash IS NOT NULL)",
             name="check_sheet_solution_file_pair",
         ),
+        Index(
+            "index_exercise_sheets_search_trgm",
+            "title",
+            "description",
+            "subject",
+            "category",
+            "keywords",
+            postgresql_using="gin",
+            postgresql_ops={
+                "title": "gin_trgm_ops",
+                "description": "gin_trgm_ops",
+                "subject": "gin_trgm_ops",
+                "category": "gin_trgm_ops",
+                "keywords": "gin_trgm_ops",
+            },
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -98,8 +114,8 @@ class ExerciseSheet(db.Model):
 
 class SheetDownload(db.Model):
     __table_args__ = (
-        db.Index("index_download_sheet_time", "sheet_id", "downloaded_at"),
-        db.Index("index_download_user_time", "user_id", "downloaded_at"),
+        Index("index_download_sheet_time", "sheet_id", "downloaded_at"),
+        Index("index_download_user_time", "user_id", "downloaded_at"),
     )
 
     # attributi
@@ -119,7 +135,7 @@ class SheetDownload(db.Model):
 
 class SheetComment(db.Model):
     __table_args__ = (
-        db.Index("index_comment_sheet_created", "sheet_id", "created_at"),
+        Index("index_comment_sheet_created", "sheet_id", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
