@@ -2,7 +2,7 @@ from flask import Blueprint, request, jsonify
 from flask_login import login_user, logout_user, login_required, current_user
 from extensions import db, limiter
 from models import User
-from schemas import user_schema, sheet_card_schema
+from schemas import user_schema, sheets_schema
 from sqlalchemy import case, func, or_ 
 from sqlalchemy.exc import SQLAlchemyError
 from models import ExerciseSheet
@@ -90,7 +90,7 @@ def list_sheets():
     total_pages = (total + per_page - 1) // per_page if total > 0 else 1
 
     return jsonify({
-        "items": sheet_card_schema.dump(rows),
+        "items": sheets_schema.dump(rows),
         "page": page,
         "per_page": per_page,
         "total": total,
