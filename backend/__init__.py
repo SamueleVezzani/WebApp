@@ -1,5 +1,5 @@
 import os
-from flask import Flask, jsonify
+from flask import Flask, jsonify, render_template
 import flask_cors
 
 from backend.extensions import db, migrate, login_manager, cache, ma, limiter
@@ -9,7 +9,11 @@ from backend.routes.sheets import sheets_bp
 
 
 def create_app():
-    app = Flask(__name__)
+    
+    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    template_folder = os.path.join(project_root, "templates")
+
+    app = Flask(__name__, template_folder=template_folder)
     flask_cors.CORS(app)
 
     app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret-key-cambia-in-produzione")
@@ -22,7 +26,6 @@ def create_app():
     app.config["CACHE_DEFAULT_TIMEOUT"] = 60
 
     # nella root del progetto (una cartella sopra backend/)
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     upload_folder = os.path.join(project_root, "uploads")
     os.makedirs(upload_folder, exist_ok=True)
     app.config["UPLOAD_FOLDER"] = upload_folder
@@ -38,6 +41,10 @@ def create_app():
     # blueprint
     app.register_blueprint(auth_bp)
     app.register_blueprint(sheets_bp)
+
+    @app.route("/", methods=["GET"])
+    def test_frontend():
+        return render_template("test_frontend.html")
 
     @login_manager.user_loader
     def load_user(user_id):

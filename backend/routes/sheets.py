@@ -5,7 +5,7 @@ from backend.models import User, ExerciseSheet
 from backend.schemas import user_schema, sheets_schema
 from sqlalchemy import case, func, or_ 
 from sqlalchemy.exc import SQLAlchemyError
-import os, fitz
+import os, pymupdf
 
 sheets_bp = Blueprint("sheets", __name__, url_prefix="/api")
 
@@ -50,9 +50,9 @@ def list_sheets():
     per_page = min(max(request.args.get("per_page", 20, type=int) or 20, 1), 60)
 
     difficulty_rank = case(
-        (func.lower(ExerciseSheet.difficulty) == "facile", 1),
-        (func.lower(ExerciseSheet.difficulty) == "media", 2),
-        (func.lower(ExerciseSheet.difficulty) == "difficile", 3),
+        (func.lower(ExerciseSheet.difficulty) == "base", 1),
+        (func.lower(ExerciseSheet.difficulty) == "medio", 2),
+        (func.lower(ExerciseSheet.difficulty) == "esame", 3),
         else_=99,
     )
     
@@ -110,7 +110,7 @@ def list_sheets():
     }), 200
 
 
-@sheets_bp.route("/sheets/<int: sheet_id>/preview", methods=["GET"])
+@sheets_bp.route("/sheets/<int:sheet_id>/preview", methods=["GET"])
 @limiter.limit("30 per minute")
 def preview_sheet(sheet_id: int):
     sheet = db.session.get(ExerciseSheet, sheet_id)
@@ -120,11 +120,11 @@ def preview_sheet(sheet_id: int):
         return jsonify({"error": "File PDF non disponibile"}), 404
 
     try:
-        with fitz.open(pdf_path) as doc:
+        with pymupdf.open(pdf_path) as doc:
             if len(doc) == 0:
                 raise ValueError("Il PDF non ha pagine") # questo controllo diventa superfluo nel momento in cui uso validator in uplaod_pdf
             first_page=doc[0]
-            upscale = fitz.Matrix(1.5, 1.5)
+            upscale = pymupdf.Matrix(1.5, 1.5)
             pixmap = first_page.get_pixmap(matrix=upscale, alpha=False)
             png_data: bytes = pixmap.tobytes("png")
     except Exception:
