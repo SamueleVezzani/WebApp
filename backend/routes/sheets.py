@@ -1,13 +1,13 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, current_app, send_file
 from flask_login import login_user, logout_user, login_required, current_user
 from backend.extensions import db, limiter
 from backend.models import User, ExerciseSheet
 from backend.schemas import user_schema, sheets_schema
 from sqlalchemy import case, func, or_ 
 from sqlalchemy.exc import SQLAlchemyError
+import os, fitz
 
 sheets_bp = Blueprint("sheets", __name__, url_prefix="/api")
-
 
 def _parse_bool(value: str | None )-> bool | None:
     if value is None:
@@ -21,6 +21,20 @@ def _parse_bool(value: str | None )-> bool | None:
         return False
     
     return None
+
+def _get_sheet_pdf_path(sheet: ExerciseSheet) -> str | None:
+    if not sheet.file_path:
+        return None
+
+    upload_dir = os.path.abspath(current_app.config["UPLOAD_FOLDER"])
+    full_path = os.path.abspath(os.path.join(upload_dir, sheet.file_path))
+
+    if not full_path.startswith(upload_dir + os.sep):
+        return None
+    if not os.path.isfile(full_path):
+        return None
+
+    return full_path
 
 
 @sheets_bp.route("/sheets", methods=["GET"])
@@ -64,7 +78,6 @@ def list_sheets():
             )
         )
 
-
     sort = (request.args.get("sort") or "created_at_desc").strip().lower()
 
     if sort == "created_at_asc":
@@ -97,4 +110,33 @@ def list_sheets():
     }), 200
 
 
+@sheets_bp.route("/sheets/<int: sheet_id>/preview", methods=["GET"])
+@limiter.limit("30 per minute")
+def preview_sheet(sheet_id: int):
+    sheet = db.session.get(ExerciseSheet, sheet_id)
 
+    pdf_path = _get_sheet_pdf_path(sheet)
+    if pdf_path is None:
+        return jsonify({"error": "File PDF non disponibile"}), 404
+
+    try:
+        with fitz.open(pdf_path) as doc:
+            if len(doc) == 0:
+                raise ValueError("Il PDF non ha pagine") # questo controllo diventa superfluo nel momento in cui uso validator in uplaod_pdf
+            first_page=doc[0]
+            upscale = fitz.Matrix(1.5, 1.5)
+            pixmap = first_page.get_pixmap(matrix=upscale, alpha=False)
+            png_data: bytes = pixmap.tobytes("png")
+    except Exception:
+        return jsonify({"error": "Impossibile generare l'anteprima"}), 500
+
+    png_data.seek(0)
+
+    response = send_file(
+        png_data,
+        mimetype="image/png",
+        as_attachment=False,
+        download_name=f"preview_{sheet.id}.png",
+    )
+    response.headers["Cache-Control"] = "public, max-age=3600" #posso riaprire un'anteprima senza rifare la richiesta get perché è rimasta in cache
+    return response

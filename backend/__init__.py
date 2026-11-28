@@ -12,9 +12,7 @@ def create_app():
     app = Flask(__name__)
     flask_cors.CORS(app)
 
-    app.config["SECRET_KEY"] = os.environ.get(
-        "SECRET_KEY", "dev-secret-key-cambia-in-produzione"
-    )
+    app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret-key-cambia-in-produzione")
     app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
         "DATABASE_URL",
         "postgresql+psycopg://sheets_user:dev_password@localhost:5432/sheets_db",
@@ -23,13 +21,13 @@ def create_app():
     app.config["CACHE_TYPE"] = "SimpleCache"
     app.config["CACHE_DEFAULT_TIMEOUT"] = 60
 
-    # Root del progetto (una cartella sopra backend/)
+    # nella root del progetto (una cartella sopra backend/)
     project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     upload_folder = os.path.join(project_root, "uploads")
     os.makedirs(upload_folder, exist_ok=True)
     app.config["UPLOAD_FOLDER"] = upload_folder
 
-    # Inizializzazione estensioni
+    # inizializzazione estensioni
     db.init_app(app)
     migrate.init_app(app, db, render_as_batch=True)
     login_manager.init_app(app)
@@ -37,7 +35,7 @@ def create_app():
     ma.init_app(app)
     limiter.init_app(app)
 
-    # Blueprint
+    # blueprint
     app.register_blueprint(auth_bp)
     app.register_blueprint(sheets_bp)
 
@@ -51,8 +49,6 @@ def create_app():
 
     @app.errorhandler(429)
     def rate_limit_handler(e):
-        return jsonify({
-            "error": "Troppe richieste effettuate. Riprova tra qualche istante."
-        }), 429
+        return jsonify({"error": "Troppe richieste effettuate. Riprova tra qualche istante."}), 429
 
     return app
