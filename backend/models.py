@@ -64,7 +64,9 @@ class ExerciseSheet(db.Model):
     area: Mapped[str] = mapped_column(index=True)  # 'università', 'superiori', 'concorsi', ecc
     category: Mapped[str] = mapped_column(index=True)  # 'esercizi_pratici', 'simulazione_esame', 'domande_ripasso', ecc
     difficulty: Mapped[str] = mapped_column(index=True)  # 'base', 'medio', 'esame'
+    keywords = db.Column(String(255), nullable=True, index=True)
     description: Mapped[str | None] = mapped_column(String(100), nullable=True)  # breve descrizione di massimo 100 caratteri serve controllo python
+    
 
     # file e metadati estratti automaticamente dal validator.py
     file_path: Mapped[str]

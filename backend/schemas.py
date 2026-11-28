@@ -1,4 +1,5 @@
 from extensions import ma
+from marshmallow import fields
 from models import User, ExerciseSheet, SheetComment
 
 
@@ -9,12 +10,14 @@ class UserSchema(ma.SQLAlchemyAutoSchema):
         dump_only = ("id", "reputation_score", "sheets_count", "comments_count")
 
 
-class SheetSchema(ma.SQLAlchemyAutoSchema):
+class SheetCardSchema(ma.SQLAlchemyAutoSchema):
     class Meta:
         model = ExerciseSheet
         include_fk = True
-        exclude = ("file_path", "solution_file_path")
+        exclude = ("file_path", "file_hash", "solution_file_path", "solution_file_hash")
 
+    user_username=fields.Function(lambda obj: obj.user.username if obj.user.username else None)
+    has_separate_solution=fields.Function(lambda obj: bool(obj.solution_file_path))
 
 class CommentSchema(ma.SQLAlchemyAutoSchema):
     class Meta:
@@ -23,7 +26,7 @@ class CommentSchema(ma.SQLAlchemyAutoSchema):
 
 
 user_schema = UserSchema()
-sheet_schema = SheetSchema()
-sheets_schema = SheetSchema(many=True)
+sheet_schema = SheetCardSchema()
+sheets_schema = SheetCardSchema(many=True)
 comment_schema = CommentSchema()
 comments_schema = CommentSchema(many=True)

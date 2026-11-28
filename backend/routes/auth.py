@@ -25,7 +25,7 @@ def register():
     if len(password) < 8:
         return jsonify({"error": "la password deve essere lunga almeno 8 caratteri"}), 400
 
-    if len(bio)>300:
+    if bio and len(bio)>300:
         return jsonify({"error":"la bio è troppo lunga"}), 400
 
     existing_user_username = User.query.filter_by(username=username).first()

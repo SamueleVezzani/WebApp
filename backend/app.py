@@ -5,6 +5,7 @@ import flask_cors
 from extensions import db, migrate, login_manager, cache, ma, limiter
 from models import User
 from routes.auth import auth_bp
+from routes.sheets import sheets_bp
 
 app = Flask(__name__)
 flask_cors.CORS(app)
@@ -29,6 +30,7 @@ limiter.init_app(app)
 
 # Registrazione dei Blueprint
 app.register_blueprint(auth_bp)
+app.register_blueprint(sheets_bp)
 
 
 @login_manager.user_loader
