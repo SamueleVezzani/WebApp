@@ -18,12 +18,13 @@ class SheetCardSchema(ma.SQLAlchemyAutoSchema):
 
     user_username = fields.Function(lambda obj: obj.user.username if obj.user else None)
     has_separate_solution=fields.Function(lambda obj: bool(obj.solution_file_path))
-
+    
 class CommentSchema(ma.SQLAlchemyAutoSchema):
     class Meta:
         model = SheetComment
         include_fk = True
 
+    username = fields.Function(lambda obj: obj.user.username if obj.user else None)
 
 user_schema = UserSchema()
 sheet_schema = SheetCardSchema()

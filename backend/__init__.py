@@ -6,6 +6,7 @@ from backend.extensions import db, migrate, login_manager, cache, ma, limiter
 from backend.models import User, ExerciseSheet  # noqa: F401 (necessario per Alembic)
 from backend.routes.auth import auth_bp
 from backend.routes.sheets import sheets_bp
+from backend.routes.interactions import interactions_bp
 
 
 def create_app():
@@ -41,6 +42,7 @@ def create_app():
     # blueprint
     app.register_blueprint(auth_bp)
     app.register_blueprint(sheets_bp)
+    app.register_blueprint(interactions_bp)
 
     @app.route("/", methods=["GET"])
     def test_frontend():

@@ -1,7 +1,7 @@
 from flask import Blueprint, request, jsonify, current_app, send_file
 from flask_login import login_user, logout_user, login_required, current_user
 from backend.extensions import db, limiter
-from backend.models import User, ExerciseSheet
+from backend.models import User, ExerciseSheet, SheetDownload
 from backend.schemas import user_schema, sheets_schema, sheet_schema
 from backend.validator import validate_pdf
 from sqlalchemy import case, func, or_ 
@@ -125,6 +125,15 @@ def list_sheets():
     }), 200
 
 
+@sheets_bp.route("/sheets/<int:sheet_id>", methods=["GET"])
+def get_sheet(sheet_id: int):
+    sheet = db.session.get(ExerciseSheet, sheet_id)
+    if sheet is None:
+        return jsonify({"error": "Scheda non trovata"}), 404
+
+    return jsonify(sheet_schema.dump(sheet)), 200
+
+
 @sheets_bp.route("/sheets/<int:sheet_id>/preview", methods=["GET"])
 @limiter.limit("30 per minute")
 def preview_sheet(sheet_id: int):
@@ -146,8 +155,6 @@ def preview_sheet(sheet_id: int):
             png_data: bytes = pixmap.tobytes("png")
     except Exception:
         return jsonify({"error": "Impossibile generare l'anteprima"}), 500
-
-    png_data.seek(0)
 
     response = send_file(
         io.BytesIO(png_data),
@@ -172,6 +179,7 @@ def download_sheet(sheet_id:int):
 
     try:
         sheet.downloads_count= (sheet.downloads_count or 0) + 1
+        db.session.add(SheetDownload(user_id=current_user.id, sheet_id=sheet.id))
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -188,6 +196,8 @@ def download_sheet(sheet_id:int):
         download_name=filename,
     )
 
+
+ALLOWED_DIFFICULTIES = {"base", "medio", "esame"}
 
 @sheets_bp.route("/sheets/upload", methods=["POST"])
 @login_required
@@ -226,6 +236,9 @@ def upload_sheets():
     if len(description_raw) > 100:
         return jsonify({"error": "La descrizione non può superare i 100 caratteri"}), 400
     description = description_raw or None
+
+    if difficulty not in ALLOWED_DIFFICULTIES:
+        return jsonify({"error": "Difficoltà non valida. Valori ammessi: base, medio, esame"}), 400
 
     try:
         pdf_info = validate_pdf(uploaded_file)
@@ -314,3 +327,97 @@ def delete_sheet(sheet_id:int):
                 pass
 
     return jsonify({"message": "Scheda eliminata con successo", "id": sheet_id}), 200
+
+
+
+
+@sheets_bp.route("/sheets/<int:sheet_id>", methods=["PATCH"])
+@login_required
+def update_sheet_metadata(sheet_id: int):
+    sheet = db.session.get(ExerciseSheet, sheet_id)
+    if sheet is None:
+        return jsonify({"error": "Scheda non trovata"}), 404
+
+    if sheet.user_id != current_user.id:
+        return jsonify({"error": "Non hai i permessi per modificare questa scheda"}), 403
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not data:
+        return jsonify({"error": "Corpo della richiesta non valido (atteso JSON)"}), 400
+
+    required_str_fields = {
+        "title": 200,
+        "subject": None,
+        "area": None,
+        "category": None,
+        "difficulty": None,
+    }
+
+    updated = False
+
+    for field, max_len in required_str_fields.items():
+        if field in data:
+            val = data[field]
+            if not isinstance(val, str) or not val.strip():
+                return jsonify({"error": f"Il campo '{field}' deve essere una stringa non vuota"}), 400
+            clean_val = val.strip()
+            if max_len and len(clean_val) > max_len:
+                return jsonify({"error": f"Il campo '{field}' supera il limite di {max_len} caratteri"}), 400
+            
+            if field == "difficulty":
+                clean_val = clean_val.lower()
+                if clean_val not in ALLOWED_DIFFICULTIES:
+                    return jsonify({"error": "Difficoltà non valida. Valori ammessi: base, medio, esame"}), 400
+
+            setattr(sheet, field, clean_val)
+            updated = True
+
+
+    optional_str_fields = {
+        "keywords": 255,
+        "description": 100,
+    }
+
+    for field, max_len in optional_str_fields.items():
+        if field in data:
+            val = data[field]
+            if val is None:
+                setattr(sheet, field, None)
+            elif isinstance(val, str):
+                clean_val = val.strip()
+                if len(clean_val) > max_len:
+                    return jsonify({"error": f"Il campo '{field}' supera il limite di {max_len} caratteri"}), 400
+                setattr(sheet, field, clean_val or None)
+            else:
+                return jsonify({"error": f"Il campo '{field}' deve essere una stringa o null"}), 400
+            updated = True
+
+
+    if "is_scanned" in data:
+        if not isinstance(data["is_scanned"], bool):
+            return jsonify({"error": "Il campo 'is_scanned' deve essere un booleano"}), 400
+        sheet.is_scanned = data["is_scanned"]
+        updated = True
+
+    if "has_solutions" in data:
+        if not isinstance(data["has_solutions"], bool):
+            return jsonify({"error": "Il campo 'has_solutions' deve essere un booleano"}), 400
+        # rispetta il CheckConstraint del DB ossia se c'è un file soluzioni allegato, has_solutions deve restare True
+        if not data["has_solutions"] and sheet.solution_file_path is not None:
+            return jsonify({
+                "error": "Impossibile impostare has_solutions a False finché è presente un file soluzioni separato"
+            }), 400
+        sheet.has_solutions = data["has_solutions"]
+        updated = True
+
+    if not updated:
+        return jsonify({"error": "Nessun campo valido da aggiornare"}), 400
+
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify({"error": "Errore durante il salvataggio delle modifiche"}), 500
+
+    return jsonify(sheet_schema.dump(sheet)), 200
+
