@@ -2,10 +2,11 @@ from flask import Blueprint, request, jsonify, current_app, send_file
 from flask_login import login_user, logout_user, login_required, current_user
 from backend.extensions import db, limiter
 from backend.models import User, ExerciseSheet
-from backend.schemas import user_schema, sheets_schema
+from backend.schemas import user_schema, sheets_schema, sheet_schema
+from backend.validator import validate_pdf
 from sqlalchemy import case, func, or_ 
 from sqlalchemy.exc import SQLAlchemyError
-import os, pymupdf
+import os, pymupdf, io, uuid
 
 sheets_bp = Blueprint("sheets", __name__, url_prefix="/api")
 
@@ -28,6 +29,20 @@ def _get_sheet_pdf_path(sheet: ExerciseSheet) -> str | None:
 
     upload_dir = os.path.abspath(current_app.config["UPLOAD_FOLDER"])
     full_path = os.path.abspath(os.path.join(upload_dir, sheet.file_path))
+
+    if not full_path.startswith(upload_dir + os.sep):
+        return None
+    if not os.path.isfile(full_path):
+        return None
+
+    return full_path
+
+def _resolve_upload_file_path(relative_path: str | None) -> str | None:
+    if not relative_path:
+        return None
+
+    upload_dir = os.path.abspath(current_app.config["UPLOAD_FOLDER"])
+    full_path = os.path.abspath(os.path.join(upload_dir, relative_path))
 
     if not full_path.startswith(upload_dir + os.sep):
         return None
@@ -115,6 +130,8 @@ def list_sheets():
 def preview_sheet(sheet_id: int):
     sheet = db.session.get(ExerciseSheet, sheet_id)
 
+    if sheet is None: return jsonify({"error": "Scheda non trovata"}), 404
+
     pdf_path = _get_sheet_pdf_path(sheet)
     if pdf_path is None:
         return jsonify({"error": "File PDF non disponibile"}), 404
@@ -133,10 +150,167 @@ def preview_sheet(sheet_id: int):
     png_data.seek(0)
 
     response = send_file(
-        png_data,
+        io.BytesIO(png_data),
         mimetype="image/png",
         as_attachment=False,
         download_name=f"preview_{sheet.id}.png",
     )
     response.headers["Cache-Control"] = "public, max-age=3600" #posso riaprire un'anteprima senza rifare la richiesta get perché è rimasta in cache
     return response
+
+
+@sheets_bp.route("/sheets/<int:sheet_id>/download", methods=["GET"])
+@limiter.limit("30 per minute")
+@login_required
+def download_sheet(sheet_id:int):
+    sheet=db.session.get(ExerciseSheet, sheet_id)
+    if sheet is None: return jsonify({"error": "Scheda non trovata"}), 404
+
+    pdf_path = _get_sheet_pdf_path(sheet)
+
+    if pdf_path is None: return jsonify({"error": "Percorso non trovato"}), 404
+
+    try:
+        sheet.downloads_count= (sheet.downloads_count or 0) + 1
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify({"error": "Errore durante l'aggiornamento del contatore"}), 500 
+
+    safe_title = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in (sheet.title or "scheda")).strip("_")
+
+    filename = f"{safe_title or f'scheda_{sheet.id}'}.pdf"
+
+    return send_file(
+        pdf_path,
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=filename,
+    )
+
+
+@sheets_bp.route("/sheets/upload", methods=["POST"])
+@login_required
+@limiter.limit("10 per minute")
+def upload_sheets():
+    uploaded_file = request.files.get("file")
+    if uploaded_file is None or not uploaded_file.filename:
+        return jsonify({"error": "Nessun file PDF selezionato"}), 400
+
+    if not uploaded_file.filename.lower().endswith(".pdf"):
+        return jsonify({"error": "Sono accettati solo file con estensione .pdf"}), 400
+
+    title = (request.form.get("title") or "").strip()
+    area = (request.form.get("area") or "").strip()
+    subject = (request.form.get("subject") or "").strip()
+    category = (request.form.get("category") or "").strip()
+    difficulty = (request.form.get("difficulty") or "").strip().lower()
+    description_raw = (request.form.get("description") or "").strip()
+    keywords = (request.form.get("keywords") or "").strip() or None
+    has_solutions = _parse_bool(request.form.get("has_solutions"))
+    is_scanned = _parse_bool(request.form.get("is_scanned"))
+
+    if (
+        not title
+        or not area
+        or not subject
+        or not category
+        or not difficulty
+        or has_solutions is None
+        or is_scanned is None
+    ):
+        return jsonify({
+            "error": "Campi obbligatori mancanti o non validi"
+        }), 400
+
+    if len(description_raw) > 100:
+        return jsonify({"error": "La descrizione non può superare i 100 caratteri"}), 400
+    description = description_raw or None
+
+    try:
+        pdf_info = validate_pdf(uploaded_file)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    existing_sheet = db.session.execute(
+        db.select(ExerciseSheet).where(ExerciseSheet.file_hash == pdf_info["file_hash"])).scalar_one_or_none()
+    
+    if existing_sheet is not None:
+        return jsonify({"error": "Questo file PDF è già stato caricato"}), 409
+
+    uploaded_file.stream.seek(0)
+    pdf_bytes = uploaded_file.read()
+
+    upload_dir = os.path.abspath(current_app.config["UPLOAD_FOLDER"])
+    os.makedirs(upload_dir, exist_ok=True)
+
+    stored_filename = f"{uuid.uuid4().hex}.pdf"
+    full_path = os.path.join(upload_dir, stored_filename)
+
+    try:
+        with open(full_path, "wb") as f:
+            f.write(pdf_bytes)
+    except OSError:
+        return jsonify({"error": "Errore nel salvataggio del file su disco"}), 500
+
+    new_sheet = ExerciseSheet(
+        user_id=current_user.id,
+        title=title,
+        area=area,
+        subject=subject,
+        category=category,
+        difficulty=difficulty,
+        keywords=keywords,
+        description=description,
+        file_path=stored_filename,
+        file_hash=pdf_info["file_hash"],
+        pages_count=pdf_info["pages_count"],
+        is_scanned=is_scanned,
+        has_solutions=has_solutions,
+        solution_file_path=None,
+        solution_file_hash=None,
+        downloads_count=0,
+    )
+
+    try:
+        db.session.add(new_sheet)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        if os.path.exists(full_path):
+            os.remove(full_path)
+        return jsonify({"error": "Errore durante il salvataggio della scheda nel database"}), 500
+
+    return jsonify(sheet_schema.dump(new_sheet)), 201
+
+
+@sheets_bp.route("/sheets/<int:sheet_id>/delete", methods=["DELETE"])
+@login_required
+@limiter.limit("20 per minute")
+def delete_sheet(sheet_id:int):
+    sheet = db.session.get(ExerciseSheet, sheet_id)
+    if sheet is None:
+        return jsonify({"error": "Scheda non trovata"}), 404
+
+    if sheet.user_id != current_user.id:
+        return jsonify({"error": "Non hai i permessi per eliminare questa scheda"}), 403
+
+    main_pdf_path = _get_sheet_pdf_path(sheet)
+    solution_pdf_path = _resolve_upload_file_path(sheet.solution_file_path)
+
+    try:
+        db.session.delete(sheet)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify({"error": "Errore durante l'eliminazione della scheda"}), 500
+
+
+    for path in (main_pdf_path, solution_pdf_path):
+        if path and os.path.exists(path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+    return jsonify({"message": "Scheda eliminata con successo", "id": sheet_id}), 200

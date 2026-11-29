@@ -16,7 +16,7 @@ class SheetCardSchema(ma.SQLAlchemyAutoSchema):
         include_fk = True
         exclude = ("file_path", "file_hash", "solution_file_path", "solution_file_hash")
 
-    user_username=fields.Function(lambda obj: obj.user.username if obj.user.username else None)
+    user_username = fields.Function(lambda obj: obj.user.username if obj.user else None)
     has_separate_solution=fields.Function(lambda obj: bool(obj.solution_file_path))
 
 class CommentSchema(ma.SQLAlchemyAutoSchema):

@@ -1,5 +1,5 @@
 import hashlib
-import fitz
+import pymupdf
 
 MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024  # 15 MB
 MAX_PAGES = 100
@@ -42,7 +42,7 @@ def validate_pdf(file_storage) -> dict:
         raise ValueError("Il file non è un PDF valido.")
 
     try:
-        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+        doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     except Exception:
         raise ValueError("File PDF corrotto o non leggibile.")
 
