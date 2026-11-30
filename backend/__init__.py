@@ -1,5 +1,5 @@
 import os
-from flask import Flask, jsonify, render_template
+from flask import Flask, jsonify, render_template, send_from_directory
 import flask_cors
 
 from backend.extensions import db, migrate, login_manager, cache, ma, limiter
@@ -43,6 +43,16 @@ def create_app():
     app.register_blueprint(auth_bp)
     app.register_blueprint(sheets_bp)
     app.register_blueprint(interactions_bp)
+
+    frontend_dir = os.path.abspath(os.path.join(app.root_path, "..", "frontend"))
+
+    @app.route("/", defaults={"path": ""})
+    
+    @app.route("/<path:path>")
+    def serve_frontend(path):
+        if path.startswith("api/"):
+            return {"error": "Endpoint API non trovato"}, 404
+        return send_from_directory(frontend_dir, "index.html")
 
     @app.route("/", methods=["GET"])
     def test_frontend():

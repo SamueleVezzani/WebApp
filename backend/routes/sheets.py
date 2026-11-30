@@ -420,4 +420,3 @@ def update_sheet_metadata(sheet_id: int):
         return jsonify({"error": "Errore durante il salvataggio delle modifiche"}), 500
 
     return jsonify(sheet_schema.dump(sheet)), 200
-
