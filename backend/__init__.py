@@ -54,10 +54,6 @@ def create_app():
             return {"error": "Endpoint API non trovato"}, 404
         return send_from_directory(frontend_dir, "index.html")
 
-    @app.route("/", methods=["GET"])
-    def test_frontend():
-        return render_template("test_frontend.html")
-
     @login_manager.user_loader
     def load_user(user_id):
         return db.session.get(User, int(user_id))

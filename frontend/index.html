@@ -85,7 +85,7 @@
                             <button
                                 type="button"
                                 className="btn btn-link nav-link text-light p-0"
-                                onClick={() => setPage({ name: "home" })}>Esplora
+                                onClick={() => setPage({ name: "catalogue" })}>Esplora
                             </button>
 
                             {menuUtente}
@@ -268,6 +268,160 @@
 
         }
 
+        //componente 3 homepage
+        function Catalogue({ onOpenSheet }) {
+            const [sheets, setSheets] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [error, setError] = useState(null);
+
+            const [q, setQ] = useState("");
+            const [area, setArea] = useState("");
+            const [onlySolutions, setOnlySolutions] = useState(false);
+            const [sort, setSort] = useState("created_at_desc");
+
+            const caricaSchede = async () => {
+                setLoading(true);
+                setError(null);
+
+                try {
+                    const params = new URLSearchParams();
+                    if (q.trim()) {
+                        params.set("q", q.trim());
+                    }
+                    if (area) {
+                        params.set("area", area);
+                    }
+                    if (onlySolutions) {
+                        params.set("has_solutions", "true");
+                    }
+                    if (sort) {
+                        params.set("sort", sort);
+                    }
+
+                    const data = await apiFetch(`/api/sheets?${params.toString()}`);
+                    setSheets(data.items || []);
+                } catch (err) {
+                    setError(err.message);
+                } finally {
+                    setLoading(false);
+                };
+            };
+            useEffect(() => {
+                caricaSchede();
+
+            }, [area, onlySolutions, sort]);
+
+            const handleSearchSubmit = (event) => {
+                event.preventDefault();
+                caricaSchede();
+            };
+
+            let contenuto;
+            if (loading) {
+                contenuto = <div className="text-center py-5 text-muted">Caricamento schede...</div>;
+            } else if (error) {
+                contenuto = <div className="alert alert-danger">{error}</div>;
+            } else if (sheets.length === 0) {
+                contenuto = (
+                    <div className="alert alert-secondary text-center py-4">
+                        Nessuna scheda trovata con questi filtri. Carica tu la prima!
+                    </div>
+                );
+            } else {
+                contenuto = (
+                    <div className="row g-4">
+                        {sheets.map((sheet) => {
+                            // preparazione badgeDifficolta e badgeSoluzioni
+                            return (
+                                <div key={sheet.id} className="col-md-6 col-lg-4">
+                                    <div className="card h-100 shadow-sm">
+                                        <img
+                                            src={`/api/sheets/${sheet.id}/preview`}
+                                            alt={sheet.title}
+                                            onClick={() => onOpenSheet(sheet.id)}
+                                        />
+                                        {/* titolo, materia, pagine e bottone Apri */}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                );
+            }
+
+            return (
+                <div>
+                    <div className="card shadow-sm mb-4">
+                        <div className="card-body">
+                            <form onSubmit={handleSearchSubmit} className="row g-2 align-items-center">
+                                <div className="col-md-4">
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        placeholder="Cerca titolo, materia, argomento..."
+                                        value={q}
+                                        onChange={(e) => setQ(e.target.value)}
+                                    />
+                                </div>
+
+                                <div className="col-md-3">
+                                    <select
+                                        className="form-select"
+                                        value={area}
+                                        onChange={(e) => setArea(e.target.value)}
+                                    >
+                                        <option value="">Tutte le aree</option>
+                                        <option value="Ingegneria">Ingegneria</option>
+                                        <option value="Informatica">Informatica</option>
+                                        <option value="Matematica">Matematica</option>
+                                        <option value="Fisica">Fisica</option>
+                                        <option value="Economia">Economia</option>
+                                        <option value="Medicina">Medicina</option>
+                                        <option value="Giurisprudenza">Giurisprudenza</option>
+                                        <option value="Altro">Altro</option>
+                                    </select>
+                                </div>
+
+                                <div className="col-md-3">
+                                    <select
+                                        className="form-select"
+                                        value={sort}
+                                        onChange={(e) => setSort(e.target.value)}
+                                    >
+                                        <option value="created_at_desc">Più recenti</option>
+                                        <option value="created_at_asc">Meno recenti</option>
+                                        <option value="difficulty_asc">Difficoltà: Base → Esame</option>
+                                        <option value="difficulty_desc">Difficoltà: Esame → Base</option>
+                                    </select>
+                                </div>
+
+                                <div className="col-md-2 d-grid">
+                                    <button type="submit" className="btn btn-primary">Cerca
+                                    </button>
+                                </div>
+
+                                <div className="col-12 mt-2">
+                                    <div className="form-check">
+                                        <input
+                                            id="filterSolutions"
+                                            type="checkbox"
+                                            className="form-check-input"
+                                            checked={onlySolutions}
+                                            onChange={(e) => setOnlySolutions(e.target.checked)}
+                                        />
+                                        <label htmlFor="filterSolutions" className="form-check-label small">Mostra solo schede con soluzioni
+                                        </label>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    {contenuto}
+                </div>
+            );
+        }
+
         // componente root app
         function App() {
             const [user, setUser] = useState(null);
@@ -306,6 +460,12 @@
 
                         {activePage.name === "home" && (
                             <div className="alert alert-info">HomePage</div>
+                        )}
+
+                        {activePage.name === "catalogue" && (
+                            <Catalogue
+                                onOpenSheet={(id) => setPage({ name: "detail", id: id })}
+                            />
                         )}
 
                         {activePage.name === "auth" && (
