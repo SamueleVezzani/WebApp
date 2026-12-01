@@ -680,8 +680,11 @@
                 title: "",
                 area: "",
                 subject: "",
-                difficulty: "media",
+                category: "",
+                difficulty: "medio",
+                keywords: "",
                 has_solutions: false,
+                is_scanned: false,
                 description: "",
             });
             const [file, setFile] = useState(null);
@@ -726,18 +729,20 @@
                     formData.append("title", form.title);
                     formData.append("area", form.area);
                     formData.append("subject", form.subject);
+                    formData.append("category", form.category);
                     formData.append("difficulty", form.difficulty);
-                    formData.append("has_solutions", form.has_solutions);
-                    formData.append("description", form.description); formData.append("file", file);
+                    formData.append("keywords", form.keywords);
+                    formData.append("has_solutions", String(form.has_solutions));
+                    formData.append("is_scanned", String(form.is_scanned));
+                    formData.append("description", form.description);
 
-                    const data = await apiFetch("/api/sheets", {
+                    const data = await apiFetch("/api/sheets/upload", {
                         method: "POST",
                         body: formData,
                     });
+
                     let newId = null;
-                    if (data.sheet && data.sheet.id) {
-                        newId = data.sheet.id;
-                    } else if (data.id) {
+                    if (data && data.id) {
                         newId = data.id;
                     }
 
@@ -764,7 +769,9 @@
                         <div className="card shadow-sm">
                             <div className="card-body p-4">
                                 <h4 className="mb-3">Carica una nuova scheda</h4>
-                                <p className="text-muted small mb-4">Condividi un file PDF con esercizi universitari.</p>
+                                <p className="text-muted small mb-4">
+                                    Condividi un file PDF con esercizi universitari.
+                                </p>
 
                                 {alertErrore}
 
@@ -773,7 +780,7 @@
                                         <label className="form-label">File PDF *</label>
                                         <input
                                             type="file"
-                                            accept="application/pdf"
+                                            accept=".pdf,application/pdf"
                                             className="form-control"
                                             onChange={handleFileChange}
                                             required
@@ -794,69 +801,111 @@
                                     </div>
 
                                     <div className="row g-3 mb-3">
-                                        <div className="col-md-6">
-                                            <label className="form-label">Area di studio *</label>
+                                        <div className="col-md-4">
+                                            <label className="form-label">Area *</label>
                                             <input
                                                 type="text"
                                                 name="area"
                                                 className="form-control"
-                                                placeholder="Es. Matematica, Informatica..."
+                                                placeholder="Es. Matematica"
                                                 value={form.area}
                                                 onChange={handleChange}
                                                 required
                                             />
                                         </div>
-                                        <div className="col-md-6">
+                                        <div className="col-md-4">
                                             <label className="form-label">Materia *</label>
                                             <input
                                                 type="text"
                                                 name="subject"
                                                 className="form-control"
-                                                placeholder="Es. Analisi 2, Algoritmi..."
+                                                placeholder="Es. Analisi 2"
                                                 value={form.subject}
+                                                onChange={handleChange}
+                                                required
+                                            />
+                                        </div>
+                                        <div className="col-md-4">
+                                            <label className="form-label">Categoria *</label>
+                                            <input
+                                                type="text"
+                                                name="category"
+                                                className="form-control"
+                                                placeholder="Es. Integrali"
+                                                value={form.category}
                                                 onChange={handleChange}
                                                 required
                                             />
                                         </div>
                                     </div>
 
-                                    <div className="row g-3 mb-3 align-items-end">
+                                    <div className="row g-3 mb-3">
                                         <div className="col-md-6">
-                                            <label className="form-label">Difficoltà</label>
+                                            <label className="form-label">Difficoltà *</label>
                                             <select
                                                 name="difficulty"
                                                 className="form-select"
                                                 value={form.difficulty}
                                                 onChange={handleChange}
                                             >
-                                                <option value="facile">Base</option>
-                                                <option value="media">Media</option>
-                                                <option value="difficile">Esame</option>
+                                                <option value="base">Base</option>
+                                                <option value="medio">Medio</option>
+                                                <option value="esame">Esame</option>
                                             </select>
                                         </div>
                                         <div className="col-md-6">
-                                            <div className="form-check mb-2">
-                                                <input
-                                                    type="checkbox"
-                                                    id="checkSolutions"
-                                                    name="has_solutions"
-                                                    className="form-check-input"
-                                                    checked={form.has_solutions}
-                                                    onChange={handleChange}
-                                                />
-                                                <label className="form-check-label" htmlFor="checkSolutions">Contiene le soluzioni
-                                                </label>
-                                            </div>
+                                            <label className="form-label">Parole chiave</label>
+                                            <input
+                                                type="text"
+                                                name="keywords"
+                                                className="form-control"
+                                                placeholder="Es. derivate, limiti, serie"
+                                                value={form.keywords}
+                                                onChange={handleChange}
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="d-flex gap-4 mb-3">
+                                        <div className="form-check">
+                                            <input
+                                                type="checkbox"
+                                                id="checkSolutions"
+                                                name="has_solutions"
+                                                className="form-check-input"
+                                                checked={form.has_solutions}
+                                                onChange={handleChange}
+                                            />
+                                            <label className="form-check-label" htmlFor="checkSolutions">
+                                                Contiene le soluzioni
+                                            </label>
+                                        </div>
+
+                                        <div className="form-check">
+                                            <input
+                                                type="checkbox"
+                                                id="checkScanned"
+                                                name="is_scanned"
+                                                className="form-check-input"
+                                                checked={form.is_scanned}
+                                                onChange={handleChange}
+                                            />
+                                            <label className="form-check-label" htmlFor="checkScanned">
+                                                È una scansione (PDF scansionato)
+                                            </label>
                                         </div>
                                     </div>
 
                                     <div className="mb-4">
-                                        <label className="form-label">Descrizione / Argomenti trattati</label>
+                                        <label className="form-label">
+                                            Descrizione breve ({form.description.length}/100)
+                                        </label>
                                         <textarea
                                             name="description"
-                                            rows="3"
+                                            rows="2"
+                                            maxLength={100}
                                             className="form-control"
-                                            placeholder="Breve riassunto degli esercizi presenti nel PDF..."
+                                            placeholder="Max 100 caratteri..."
                                             value={form.description}
                                             onChange={handleChange}
                                         ></textarea>
@@ -868,7 +917,8 @@
                                             className="btn btn-outline-secondary"
                                             onClick={onCancel}
                                             disabled={submitting}
-                                        >Annulla
+                                        >
+                                            Annulla
                                         </button>
                                         <button
                                             type="submit"
@@ -904,7 +954,7 @@
                     .then((data) => {
                         const allItems = data.items || [];
                         const filtered = allItems.filter((item) => {
-                            return item.author_id === user.id || item.author_username === user.username;
+                            return item.user_id === user.id || item.author_id === user.id;
                         });
                         setMySheets(filtered);
                     })
@@ -919,7 +969,7 @@
                 }
 
                 try {
-                    await apiFetch(`/api/sheets/${sheetId}`, { method: "DELETE" });
+                    await apiFetch(`/api/sheets/${sheetId}/delete`, { method: "DELETE" });
                     // Rimuove subito la scheda eliminata dalla lista a schermo
                     const updatedList = mySheets.filter((item) => item.id !== sheetId);
                     setMySheets(updatedList);
