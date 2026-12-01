@@ -7,13 +7,13 @@
     <title>ExerciseSheets</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <script type="importmap">
-    {
-      "imports": {
-        "react": "https://esm.sh/react@19.1.0",
-        "react-dom/client": "https://esm.sh/react-dom@19.1.0/client?deps=react@19.1.0"
-      }
-    }
-  </script>
+        {
+          "imports": {
+            "react": "https://esm.sh/react@19.1.0",
+            "react-dom/client": "https://esm.sh/react-dom@19.1.0/client?deps=react@19.1.0"
+          }
+        }
+        </script>
     <script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
 </head>
 
@@ -23,25 +23,140 @@
         import React, { useState, useEffect } from "react";
         import { createRoot } from "react-dom/client";
 
-        // funzione helper
+        function pathToPage(pathname) {
+            const clean = pathname.replace(/\/+$/, "") || "/";
+            if (clean === "/sheets") return { name: "catalogue" };
+            if (clean === "/login") return { name: "auth", mode: "login" };
+            if (clean === "/register") return { name: "auth", mode: "register" };
+            if (clean === "/upload") return { name: "upload" };
+            if (clean === "/profile") return { name: "profile" };
+            const detailMatch = clean.match(/^\/sheets\/(\d+)$/);
+            if (detailMatch) return { name: "detail", id: Number(detailMatch[1]) };
+            return { name: "home" };
+        }
+
+        function pageToPath(page) {
+            if (page.name === "catalogue") return "/sheets";
+            if (page.name === "auth") return page.mode === "register" ? "/register" : "/login";
+            if (page.name === "upload") return "/upload";
+            if (page.name === "profile") return "/profile";
+            if (page.name === "detail" && page.id) return `/sheets/${page.id}`;
+            return "/";
+        }
+
         async function apiFetch(endpoint, options = {}) {
             const isFormData = options.body instanceof FormData;
             const res = await fetch(endpoint, {
                 ...options,
-                credentials: "include", // è fondamentale per inviare il cookie di Flask-Login
+                credentials: "include",
                 headers: {
                     ...(isFormData ? {} : { "Content-Type": "application/json" }),
                     ...options.headers,
                 },
             });
 
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || `Errore ${res.status}`);
-            return data;
+            const rawText = await res.text();
+            let data = null;
+            if (rawText) {
+                try {
+                    data = JSON.parse(rawText);
+                } catch {
+                    data = null;
+                }
+            }
+
+            if (!res.ok) {
+                throw new Error((data && data.error) || rawText || `Errore ${res.status}`);
+            }
+            return data ?? {};
+        }
+
+        //componente 0 homepage
+        function HomePage({ user, onNavigate, onOpenSheet }) {
+            const [recentSheets, setRecentSheets] = useState([]);
+            const [loading, setLoading] = useState(true);
+
+            useEffect(() => {
+                let endpoint = "/api/sheets?sort=created_at_desc";
+                if (user && user.area) {
+                    endpoint += `&area=${encodeURIComponent(user.area)}`;
+                }
+
+                apiFetch(endpoint)
+                    .then((data) => {
+                        const items = data.items || [];
+                        setRecentSheets(items.slice(0, 3));
+                    })
+                    .catch(() => {
+                        setRecentSheets([]);
+                    })
+                    .finally(() => {
+                        setLoading(false);
+                    });
+            }, [user]);
+
+            let bottoneAzioneSecondaria;
+            if (user) {
+                bottoneAzioneSecondaria = (
+                    <button
+                        type="button"
+                        className="btn btn-outline-primary btn-lg"
+                        onClick={() => onNavigate({ name: "upload" })}
+                    >+ Carica una scheda
+                    </button>
+                );
+            } else {
+                bottoneAzioneSecondaria = (
+                    <button
+                        type="button"
+                        className="btn btn-outline-primary btn-lg"
+                        onClick={() => onNavigate({ name: "auth", mode: "register" })}
+                    >Crea un account
+                    </button>
+                );
+            }
+
+            let sezioneRecenti;
+            if (loading) {
+                sezioneRecenti = (
+                    <div className="text-center py-4 text-muted">Caricamento ultime schede...</div>
+                );
+            } else if (recentSheets.length === 0) {
+                sezioneRecenti = (
+                    <div className="alert alert-secondary text-center">Nessuna scheda ancora pubblicata. Inizia tu a condividere esercizi!</div>
+                );
+            } else {
+                sezioneRecenti = (
+                    <div className="row g-4">
+                        {recentSheets.map((sheet) => (
+                            <div key={sheet.id} className="col-md-4">...</div>
+                        ))}
+                    </div>
+                );
+            }
+
+            return (
+                <div>
+                    <div className="p-5 mb-5 bg-white rounded-3 shadow-sm border text-center">
+                        <div className="d-flex justify-content-center gap-3 flex-wrap">
+                            <button onClick={() => onNavigate({ name: "catalogue" })}>Esplora il catalogo
+                            </button>
+                            {bottoneAzioneSecondaria}
+                        </div>
+                    </div>
+
+                    <div className="d-flex justify-content-between align-items-center mb-3">
+                        <h4 className="mb-0">Ultime schede caricate</h4>
+                        <button onClick={() => onNavigate({ name: "catalogue" })}>Vedi tutte →
+                        </button>
+                    </div >
+                    {sezioneRecenti}
+                </div >
+            );
         }
 
         // componente 1 navbar
-        function Navbar({ user, setPage, onLogout }) {
+        function Navbar({ user, onNavigate, onLogout }) {
             let menuUtente;
             if (user) {
                 menuUtente = (
@@ -49,12 +164,12 @@
                         <button
                             type="button"
                             className="btn btn-sm btn-primary"
-                            onClick={() => setPage({ name: "upload" })}>+ Carica PDF
+                            onClick={() => onNavigate({ name: "upload" })}>+ Carica PDF
                         </button>
                         <button
                             type="button"
                             className="btn btn-link nav-link text-light p-0"
-                            onClick={() => setPage({ name: "profile" })}>{user.username} ({user.reputation_score ?? 0} pt)
+                            onClick={() => onNavigate({ name: "profile" })}>{user.username} ({user.reputation_score ?? 0} pt)
                         </button>
                         <button
                             type="button"
@@ -68,7 +183,7 @@
                     <button
                         type="button"
                         className="btn btn-sm btn-outline-light"
-                        onClick={() => setPage({ name: "auth" })}>Accedi / Registrati
+                        onClick={() => onNavigate({ name: "auth" })}>Accedi / Registrati
                     </button>
                 );
             }
@@ -79,13 +194,13 @@
                         <button
                             type="button"
                             className="navbar-brand btn btn-link text-decoration-none fw-bold p-0"
-                            onClick={() => setPage({ name: "home" })}>ExerciseSheets
+                            onClick={() => onNavigate({ name: "home" })}>ExerciseSheets
                         </button>
                         <div className="d-flex align-items-center gap-3">
                             <button
                                 type="button"
                                 className="btn btn-link nav-link text-light p-0"
-                                onClick={() => setPage({ name: "catalogue" })}>Esplora
+                                onClick={() => onNavigate({ name: "catalogue" })}>Esplora
                             </button>
 
                             {menuUtente}
@@ -95,12 +210,18 @@
             );
         }
 
-        //componente 2 authpage
-        function AuthPage({ onSuccess }) {
-            const [isLogin, setIsLogin] = useState(true);
+        // componente 2 authpage
+        function AuthPage({ initialMode = "login", onSwitchMode, onSuccess }) {
+
+            const [isLogin, setIsLogin] = useState(initialMode !== "register");
             const [form, setForm] = useState({ username: "", email: "", password: "", area: "" });
             const [error, setError] = useState(null);
             const [submitting, setSubmitting] = useState(false);
+
+            useEffect(() => {
+                setIsLogin(initialMode !== "register");
+                setError(null);
+            }, [initialMode]);
 
             const handleChange = (event) => {
                 setForm({ ...form, [event.target.name]: event.target.value });
@@ -247,14 +368,17 @@
                                         {testoBottone}
                                     </button>
                                 </form>
-                                {/*cambia modalità login/register*/}
                                 <div className="text-center mt-3">
                                     <button
                                         type="button"
                                         className="btn btn-link btn-sm"
                                         onClick={() => {
-                                            setIsLogin(!isLogin);
+                                            const nextIsLogin = !isLogin;
+                                            setIsLogin(nextIsLogin);
                                             setError(null);
+                                            if (onSwitchMode) {
+                                                onSwitchMode(nextIsLogin ? "login" : "register");
+                                            }
                                         }}
                                     >
                                         {testoCambioModalita}
@@ -265,10 +389,9 @@
                     </div>
                 </div>
             );
-
         }
 
-        //componente 3 homepage
+        // componente 3 cataloguepage
         function Catalogue({ onOpenSheet }) {
             const [sheets, setSheets] = useState([]);
             const [loading, setLoading] = useState(true);
@@ -304,11 +427,11 @@
                     setError(err.message);
                 } finally {
                     setLoading(false);
-                };
+                }
             };
+
             useEffect(() => {
                 caricaSchede();
-
             }, [area, onlySolutions, sort]);
 
             const handleSearchSubmit = (event) => {
@@ -330,21 +453,19 @@
             } else {
                 contenuto = (
                     <div className="row g-4">
-                        {sheets.map((sheet) => {
-                            // preparazione badgeDifficolta e badgeSoluzioni
-                            return (
-                                <div key={sheet.id} className="col-md-6 col-lg-4">
-                                    <div className="card h-100 shadow-sm">
-                                        <img
-                                            src={`/api/sheets/${sheet.id}/preview`}
-                                            alt={sheet.title}
-                                            onClick={() => onOpenSheet(sheet.id)}
-                                        />
-                                        {/* titolo, materia, pagine e bottone Apri */}
-                                    </div>
+                        {sheets.map((sheet) => (
+                            <div key={sheet.id} className="col-md-6 col-lg-4">
+                                <div className="card h-100 shadow-sm">
+                                    <img
+                                        src={`/api/sheets/${sheet.id}/preview`}
+                                        alt={sheet.title}
+                                        className="card-img-top"
+                                        style={{ cursor: "pointer" }}
+                                        onClick={() => onOpenSheet(sheet.id)}
+                                    />
                                 </div>
-                            );
-                        })}
+                            </div>
+                        ))}
                     </div>
                 );
             }
@@ -396,8 +517,7 @@
                                 </div>
 
                                 <div className="col-md-2 d-grid">
-                                    <button type="submit" className="btn btn-primary">Cerca
-                                    </button>
+                                    <button type="submit" className="btn btn-primary">Cerca</button>
                                 </div>
 
                                 <div className="col-12 mt-2">
@@ -409,7 +529,8 @@
                                             checked={onlySolutions}
                                             onChange={(e) => setOnlySolutions(e.target.checked)}
                                         />
-                                        <label htmlFor="filterSolutions" className="form-check-label small">Mostra solo schede con soluzioni
+                                        <label htmlFor="filterSolutions" className="form-check-label small">
+                                            Mostra solo schede con soluzioni
                                         </label>
                                     </div>
                                 </div>
@@ -422,11 +543,540 @@
             );
         }
 
+        // componente 4 detailspage
+        function SheetDetails({ sheetId, loggedUser, onBack, onNavigate }) {
+            const [sheet, setSheet] = useState(null);
+            const [loading, setLoading] = useState(true);
+            const [error, setError] = useState(null);
+
+            useEffect(() => {
+                setLoading(true);
+                setError(null);
+
+                apiFetch(`/api/sheets/${sheetId}`)
+                    .then((data) => {
+                        if (data.sheet) {
+                            setSheet(data.sheet);
+                        } else {
+                            setSheet(data);
+                        }
+                    })
+                    .catch((err) => setError(err.message))
+                    .finally(() => setLoading(false));
+            }, [sheetId]);
+
+            if (loading) {
+                return <div className="text-center py-5 text-muted">Caricamento dettaglio scheda...</div>;
+            }
+
+            if (error) {
+                return (
+                    <div>
+                        <button type="button" className="btn btn-outline-secondary btn-sm mb-3" onClick={onBack}>← Torna al catalogo
+                        </button>
+                        <div className="alert alert-danger">{error}</div>
+                    </div>
+                );
+            }
+
+            if (!sheet) return null;
+
+            //preparazione badge
+            let badgeArea = null;
+            if (sheet.area) {
+                badgeArea = <span className="badge bg-primary">{sheet.area}</span>;
+            }
+
+            let badgeMateria = null;
+            if (sheet.subject) {
+                badgeMateria = <span className="badge bg-secondary">{sheet.subject}</span>;
+            }
+
+            let badgeSoluzioni;
+            if (sheet.has_solutions) {
+                badgeSoluzioni = <span className="badge bg-success">Con soluzioni</span>;
+            } else {
+                badgeSoluzioni = <span className="badge bg-light text-dark border">Solo tracce</span>;
+            }
+
+            let badgeDifficolta = null;
+            if (sheet.difficulty) {
+                badgeDifficolta = (
+                    <span className="badge bg-warning text-dark">
+                        Difficoltà: {sheet.difficulty}
+                    </span>
+                );
+            }
+
+            let nomeAutore = "Utente";
+            if (sheet.author_username) {
+                nomeAutore = sheet.author_username;
+            }
+
+            let testoData = "";
+            if (sheet.created_at) {
+                const dataFormattata = new Date(sheet.created_at).toLocaleDateString("it-IT");
+                testoData = ` il ${dataFormattata}`;
+            }
+
+            let testoDescrizione = "Nessuna descrizione fornita per questa scheda.";
+            if (sheet.description) {
+                testoDescrizione = sheet.description;
+            }
+
+            return (
+                <div>
+                    <button type="button" className="btn btn-outline-secondary btn-sm mb-3" onClick={onBack}>← Torna al catalogo
+                    </button>
+
+                    <div className="row g-4">
+                        <div className="col-md-5">
+                            <div className="card shadow-sm">
+                                <img
+                                    src={`/api/sheets/${sheet.id}/preview`}
+                                    alt={sheet.title}
+                                    className="card-img-top border-bottom"
+                                />
+                                <div className="card-body d-grid gap-2">
+                                    <a
+                                        href={`/api/sheets/${sheet.id}/download`}
+                                        className="btn btn-primary"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                    >Scarica PDF
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="col-md-7">
+                            <div className="card shadow-sm">
+                                <div className="card-body p-4">
+                                    <div className="d-flex flex-wrap gap-2 mb-2">
+                                        {badgeArea}
+                                        {badgeMateria}
+                                        {badgeSoluzioni}
+                                        {badgeDifficolta}
+                                    </div>
+
+                                    <h3 className="card-title mb-3">{sheet.title}</h3>
+
+                                    <p className="text-muted small mb-4">
+                                        Caricato da <strong>{nomeAutore}</strong>{testoData}
+                                    </p>
+                                    <h6>Descrizione / Argomenti</h6>
+                                    <p className="card-text">{testoDescrizione}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        //componente 5 uploadpage
+        function UploadPage({ user, onSuccess, onCancel }) {
+            const [form, setForm] = useState({
+                title: "",
+                area: "",
+                subject: "",
+                difficulty: "media",
+                has_solutions: false,
+                description: "",
+            });
+            const [file, setFile] = useState(null);
+            const [submitting, setSubmitting] = useState(false);
+            const [error, setError] = useState(null);
+
+            function handleChange(event) {
+                const name = event.target.name;
+                let value;
+
+                if (event.target.type === "checkbox") {
+                    value = event.target.checked;
+                } else {
+                    value = event.target.value;
+                }
+
+                setForm({ ...form, [name]: value });
+            }
+
+            function handleFileChange(event) {
+                if (event.target.files && event.target.files.length > 0) {
+                    setFile(event.target.files[0]);
+                } else {
+                    setFile(null);
+                }
+            }
+
+            async function handleSubmit(event) {
+                event.preventDefault();
+                setError(null);
+
+                if (!file) {
+                    setError("Seleziona un file PDF da caricare.");
+                    return;
+                }
+
+                setSubmitting(true);
+
+                try {
+                    const formData = new FormData();
+                    formData.append("file", file);
+                    formData.append("title", form.title);
+                    formData.append("area", form.area);
+                    formData.append("subject", form.subject);
+                    formData.append("difficulty", form.difficulty);
+                    formData.append("has_solutions", form.has_solutions);
+                    formData.append("description", form.description); formData.append("file", file);
+
+                    const data = await apiFetch("/api/sheets", {
+                        method: "POST",
+                        body: formData,
+                    });
+                    let newId = null;
+                    if (data.sheet && data.sheet.id) {
+                        newId = data.sheet.id;
+                    } else if (data.id) {
+                        newId = data.id;
+                    }
+
+                    onSuccess(newId);
+                } catch (err) {
+                    setError(err.message);
+                } finally {
+                    setSubmitting(false);
+                }
+            }
+
+            let alertErrore = null;
+            if (error) {
+                alertErrore = <div className="alert alert-danger">{error}</div>;
+            }
+
+            let testoBottone = "Pubblica scheda";
+            if (submitting) {
+                testoBottone = "Caricamento in corso...";
+            }
+            return (
+                <div className="row justify-content-center">
+                    <div className="col-md-8 col-lg-6">
+                        <div className="card shadow-sm">
+                            <div className="card-body p-4">
+                                <h4 className="mb-3">Carica una nuova scheda</h4>
+                                <p className="text-muted small mb-4">Condividi un file PDF con esercizi universitari.</p>
+
+                                {alertErrore}
+
+                                <form onSubmit={handleSubmit}>
+                                    <div className="mb-3">
+                                        <label className="form-label">File PDF *</label>
+                                        <input
+                                            type="file"
+                                            accept="application/pdf"
+                                            className="form-control"
+                                            onChange={handleFileChange}
+                                            required
+                                        />
+                                    </div>
+
+                                    <div className="mb-3">
+                                        <label className="form-label">Titolo della scheda *</label>
+                                        <input
+                                            type="text"
+                                            name="title"
+                                            className="form-control"
+                                            placeholder="Es. Esercizi svolti sugli integrali doppi"
+                                            value={form.title}
+                                            onChange={handleChange}
+                                            required
+                                        />
+                                    </div>
+
+                                    <div className="row g-3 mb-3">
+                                        <div className="col-md-6">
+                                            <label className="form-label">Area di studio *</label>
+                                            <input
+                                                type="text"
+                                                name="area"
+                                                className="form-control"
+                                                placeholder="Es. Matematica, Informatica..."
+                                                value={form.area}
+                                                onChange={handleChange}
+                                                required
+                                            />
+                                        </div>
+                                        <div className="col-md-6">
+                                            <label className="form-label">Materia *</label>
+                                            <input
+                                                type="text"
+                                                name="subject"
+                                                className="form-control"
+                                                placeholder="Es. Analisi 2, Algoritmi..."
+                                                value={form.subject}
+                                                onChange={handleChange}
+                                                required
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="row g-3 mb-3 align-items-end">
+                                        <div className="col-md-6">
+                                            <label className="form-label">Difficoltà</label>
+                                            <select
+                                                name="difficulty"
+                                                className="form-select"
+                                                value={form.difficulty}
+                                                onChange={handleChange}
+                                            >
+                                                <option value="facile">Base</option>
+                                                <option value="media">Media</option>
+                                                <option value="difficile">Esame</option>
+                                            </select>
+                                        </div>
+                                        <div className="col-md-6">
+                                            <div className="form-check mb-2">
+                                                <input
+                                                    type="checkbox"
+                                                    id="checkSolutions"
+                                                    name="has_solutions"
+                                                    className="form-check-input"
+                                                    checked={form.has_solutions}
+                                                    onChange={handleChange}
+                                                />
+                                                <label className="form-check-label" htmlFor="checkSolutions">Contiene le soluzioni
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="mb-4">
+                                        <label className="form-label">Descrizione / Argomenti trattati</label>
+                                        <textarea
+                                            name="description"
+                                            rows="3"
+                                            className="form-control"
+                                            placeholder="Breve riassunto degli esercizi presenti nel PDF..."
+                                            value={form.description}
+                                            onChange={handleChange}
+                                        ></textarea>
+                                    </div>
+
+                                    <div className="d-flex justify-content-end gap-2">
+                                        <button
+                                            type="button"
+                                            className="btn btn-outline-secondary"
+                                            onClick={onCancel}
+                                            disabled={submitting}
+                                        >Annulla
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            className="btn btn-primary"
+                                            disabled={submitting}
+                                        >
+                                            {testoBottone}
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        //componente 6 profilepage
+        function ProfilePage({ user, onOpenSheet, onNavigate }) {
+            const [mySheets, setMySheets] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [error, setError] = useState(null);
+
+            useEffect(() => {
+                if (!user) {
+                    return;
+                }
+
+                setLoading(true);
+                setError(null);
+
+                apiFetch("/api/sheets")
+                    .then((data) => {
+                        const allItems = data.items || [];
+                        const filtered = allItems.filter((item) => {
+                            return item.author_id === user.id || item.author_username === user.username;
+                        });
+                        setMySheets(filtered);
+                    })
+                    .catch((err) => setError(err.message))
+                    .finally(() => setLoading(false));
+            }, [user]);
+
+            async function handleDelete(sheetId) {
+                const conferma = window.confirm("Sei sicuro di voler eliminare questa scheda?");
+                if (!conferma) {
+                    return;
+                }
+
+                try {
+                    await apiFetch(`/api/sheets/${sheetId}`, { method: "DELETE" });
+                    // Rimuove subito la scheda eliminata dalla lista a schermo
+                    const updatedList = mySheets.filter((item) => item.id !== sheetId);
+                    setMySheets(updatedList);
+                } catch (err) {
+                    alert("Errore durante l'eliminazione: " + err.message);
+                }
+            }
+
+            if (!user) {
+                return null;
+            }
+
+            let testoArea = "Non specificata";
+            if (user.area) {
+                testoArea = user.area;
+            }
+
+            let testoBio = "Nessuna bio inserita.";
+            if (user.bio) {
+                testoBio = user.bio;
+            }
+
+            let reputazione = 0;
+            if (user.reputation_score) {
+                reputazione = user.reputation_score;
+            }
+
+            let contenutoSchede;
+            if (loading) {
+                contenutoSchede = <div className="text-muted py-4">Caricamento delle tue schede...</div>;
+            } else if (error) {
+                contenutoSchede = <div className="alert alert-danger">{error}</div>;
+            } else if (mySheets.length === 0) {
+                contenutoSchede = (
+                    <div className="alert alert-light border text-center py-4">
+                        <p className="mb-3">Non hai ancora caricato nessuna scheda.</p>
+                        <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => onNavigate({ name: "upload" })}
+                        >+ Carica la tua prima scheda
+                        </button>
+                    </div>
+                );
+            } else {
+                contenutoSchede = (
+                    <div className="list-group shadow-sm">
+                        {mySheets.map((sheet) => (
+                            <div
+                                key={sheet.id}
+                                className="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2"
+                            >
+                                <div>
+                                    <h6 className="mb-1">{sheet.title}</h6>
+                                    <small className="text-muted">
+                                        {sheet.area} • {sheet.subject}
+                                    </small>
+                                </div>
+
+                                <div className="d-flex gap-2">
+                                    <button
+                                        type="button"
+                                        className="btn btn-outline-primary btn-sm"
+                                        onClick={() => onOpenSheet(sheet.id)}
+                                    >Apri
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn btn-outline-danger btn-sm"
+                                        onClick={() => handleDelete(sheet.id)}
+                                    >Elimina
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                );
+            }
+
+            return (
+                <div className="row g-4">
+                    {/* Colonna sinistra: dati profilo */}
+                    <div className="col-md-4">
+                        <div className="card shadow-sm">
+                            <div className="card-body text-center p-4">
+                                <div
+                                    className="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center mb-3"
+                                    style={{ width: "64px", height: "64px", fontSize: "1.5rem", fontWeight: "bold" }}
+                                >
+                                    {user.username.charAt(0).toUpperCase()}
+                                </div>
+
+                                <h4 className="mb-1">{user.username}</h4>
+                                <p className="text-muted small mb-3">{user.email}</p>
+
+                                <ul className="list-group list-group-flush text-start small border-top">
+                                    <li className="list-group-item d-flex justify-content-between px-0">
+                                        <span className="text-muted">Area di studio</span>
+                                        <strong>{testoArea}</strong>
+                                    </li>
+                                    <li className="list-group-item d-flex justify-content-between px-0">
+                                        <span className="text-muted">Reputazione</span>
+                                        <span className="badge bg-success">{reputazione} pt</span>
+                                    </li>
+                                    <li className="list-group-item d-flex justify-content-between px-0">
+                                        <span className="text-muted">Schede caricate</span>
+                                        <strong>{mySheets.length}</strong>
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Colonna destra: lista schede dell'utente */}
+                    <div className="col-md-8">
+                        <div className="d-flex justify-content-between align-items-center mb-3">
+                            <h4 className="mb-0">Le mie schede</h4>
+                            <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                onClick={() => onNavigate({ name: "upload" })}
+                            >
+                                + Nuova scheda
+                            </button>
+                        </div>
+
+                        {contenutoSchede}
+                    </div>
+                </div>
+            );
+        }
+
         // componente root app
         function App() {
             const [user, setUser] = useState(null);
             const [loading, setLoading] = useState(true);
-            const [page, setPage] = useState({ name: "home" });
+            const [page, setPage] = useState(() => pathToPage(window.location.pathname));
+
+            const navigateTo = (nextPage, { replace = false } = {}) => {
+                const targetPath = pageToPath(nextPage);
+                if (window.location.pathname !== targetPath) {
+                    if (replace) {
+                        window.history.replaceState(null, "", targetPath);
+                    } else {
+                        window.history.pushState(null, "", targetPath);
+                    }
+                }
+                setPage(nextPage);
+            };
+
+            useEffect(() => {
+                const handlePopState = () => {
+                    setPage(pathToPage(window.location.pathname));
+                };
+                window.addEventListener("popstate", handlePopState);
+                return () => window.removeEventListener("popstate", handlePopState);
+            }, []);
 
             useEffect(() => {
                 apiFetch("/api/me")
@@ -436,10 +1086,15 @@
             }, []);
 
             const handleLogout = async () => {
-                await apiFetch("/api/logout", { method: "POST" });
-                setUser(null);
-                setPage({ name: "home" });
-            }
+                try {
+                    await apiFetch("/api/logout", { method: "POST" });
+                } catch {
+                    // ignora eventuali errori se la sessione era già scaduta
+                } finally {
+                    setUser(null);
+                    navigateTo({ name: "home" });
+                }
+            };
 
             if (loading) {
                 return <div className="container py-5 text-center">Caricamento...</div>;
@@ -454,50 +1109,70 @@
 
             return (
                 <>
-                    <Navbar user={user} setPage={setPage} onLogout={handleLogout} />
+                    <Navbar user={user} onNavigate={navigateTo} onLogout={handleLogout} />
 
                     <main className="container pb-5">
-
                         {activePage.name === "home" && (
-                            <div className="alert alert-info">HomePage</div>
+                            <HomePage
+                                user={user}
+                                onNavigate={navigateTo}
+                                onOpenSheet={(id) => navigateTo({ name: "detail", id })}
+                            />
                         )}
 
                         {activePage.name === "catalogue" && (
                             <Catalogue
-                                onOpenSheet={(id) => setPage({ name: "detail", id: id })}
+                                onOpenSheet={(id) => navigateTo({ name: "detail", id })}
                             />
                         )}
 
                         {activePage.name === "auth" && (
                             <AuthPage
+                                initialMode={activePage.mode || "login"}
+                                onSwitchMode={(nextMode) => navigateTo({ name: "auth", mode: nextMode })}
                                 onSuccess={(loggedUser) => {
                                     setUser(loggedUser);
-                                    setPage({ name: "home" });
+                                    navigateTo({ name: "home" });
                                 }}
                             />
                         )}
 
-                        {activePage.name === "upload" && (
-                            <div className="alert alert-info">UploadPage</div>
+                        {activePage.name === "details" && (
+                            <SheetDetail
+                                sheetId={activePage.id}
+                                user={user}
+                                onBack={() => navigateTo({ name: "catalogue" })}
+                                onNavigate={navigateTo}
+                            />
                         )}
 
-                        {activePage.name === "detail" && (
-                            <div className="alert alert-info">Dettaglio #{activePage.id}</div>
+                        {activePage.name === "upload" && (
+                            <UploadPage
+                                user={user}
+                                onCancel={() => navigateTo({ name: "catalogue" })}
+                                onSuccess={(newId) => {
+                                    if (newId) {
+                                        navigateTo({ name: "detail", id: newId });
+                                    } else {
+                                        navigateTo({ name: "catalogue" });
+                                    }
+                                }}
+                            />
                         )}
 
                         {activePage.name === "profile" && (
-                            <div className="alert alert-info">ProfilePage</div>
+                            <ProfilePage
+                                user={user}
+                                onNavigate={navigateTo}
+                                onOpenSheet={(id) => navigateTo({ name: "detail", id })}
+                            />
                         )}
                     </main>
                 </>
             );
         }
 
-        // montaggio app
-
         createRoot(document.getElementById("root")).render(<App />);
-
-
     </script>
 </body>
 
