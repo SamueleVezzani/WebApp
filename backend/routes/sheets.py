@@ -1,8 +1,8 @@
 from flask import Blueprint, request, jsonify, current_app, send_file
-from flask_login import login_user, logout_user, login_required, current_user
+from flask_login import login_required, current_user
 from backend.extensions import db, limiter
 from backend.models import User, ExerciseSheet, SheetDownload
-from backend.schemas import user_schema, sheets_schema, sheet_schema
+from backend.schemas import sheets_schema, sheet_schema
 from backend.validator import validate_pdf
 from sqlalchemy import case, func, or_ 
 from sqlalchemy.exc import SQLAlchemyError
