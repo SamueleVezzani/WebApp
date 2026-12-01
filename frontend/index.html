@@ -29,7 +29,7 @@
             if (clean === "/login") return { name: "auth", mode: "login" };
             if (clean === "/register") return { name: "auth", mode: "register" };
             if (clean === "/upload") return { name: "upload" };
-            if (clean === "/profile") return { name: "profile" };
+            if (clean === "/me/profile") return { name: "profile" };
             const detailsMatch = clean.match(/^\/sheets\/(\d+)$/);
             if (detailsMatch) return { name: "details", id: Number(detailsMatch[1]) };
             return { name: "home" };
@@ -39,7 +39,7 @@
             if (page.name === "catalogue") return "/sheets";
             if (page.name === "auth") return page.mode === "register" ? "/register" : "/login";
             if (page.name === "upload") return "/upload";
-            if (page.name === "profile") return "/profile";
+            if (page.name === "profile") return "/me/profile";
             if (page.name === "details" && page.id) return `/sheets/${page.id}`;
             return "/";
         }
@@ -166,7 +166,9 @@
                 );
             } else if (recentSheets.length === 0) {
                 sezioneRecenti = (
-                    <div className="alert alert-secondary text-center">Nessuna scheda ancora pubblicata. Inizia tu a condividere esercizi!</div>
+                    <div className="alert alert-secondary text-center">
+                        {user?.area ? "Nessuna scheda nella tua area." : "Nessuna scheda ancora pubblicata."}
+                    </div>
                 );
             } else {
                 sezioneRecenti = (
@@ -232,7 +234,9 @@
                     </div>
 
                     <div className="d-flex justify-content-between align-items-center mb-3">
-                        <h4 className="mb-0">Ultime schede caricate</h4>
+                        <h4 className="mb-0">
+                            {user?.area ? "Ultime schede nella tua area" : "Ultime schede caricate"}
+                        </h4>
                         <button
                             type="button"
                             className="btn btn-link text-decoration-none p-0"
@@ -1742,10 +1746,18 @@
                         {activePage.name === "auth" && (
                             <AuthPage
                                 initialMode={activePage.mode || "login"}
-                                onSwitchMode={(nextMode) => navigateTo({ name: "auth", mode: nextMode })}
+                                onSwitchMode={(nextMode) => {
+                                    // aggiorna l'URL solo se sono su /login o /register
+                                    if (page.name === "auth") {
+                                        navigateTo({ name: "auth", mode: nextMode });
+                                    }
+                                }}
                                 onSuccess={(loggedUser) => {
                                     setUser(loggedUser);
-                                    navigateTo({ name: "home" });
+                                    // se ero su una pagina protetta, ci resto
+                                    if (page.name === "auth") {
+                                        navigateTo({ name: "home" });
+                                    }
                                 }}
                             />
                         )}
@@ -1786,11 +1798,7 @@
                             />
                         )}
                     </main>
-                    <footer>
-                        <div className="d-flex flex-column min-vh-100">
-                            <Footer onNavigate={navigateTo} />
-                        </div>
-                    </footer>
+                    <Footer onNavigate={navigateTo} />
                 </>
             );
         }
