@@ -7,6 +7,7 @@ from backend.validator import validate_pdf
 from sqlalchemy import case, func, or_ 
 from sqlalchemy.exc import SQLAlchemyError
 import os, pymupdf, io, uuid
+from backend.reputation import recalculate_user_reputation
 
 sheets_bp = Blueprint("sheets", __name__, url_prefix="/api")
 
@@ -287,6 +288,8 @@ def upload_sheets():
 
     try:
         db.session.add(new_sheet)
+        current_user.sheets_count = (current_user.sheets_count or 0) + 1
+        recalculate_user_reputation(current_user)
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -312,12 +315,13 @@ def delete_sheet(sheet_id:int):
     solution_pdf_path = _resolve_upload_file_path(sheet.solution_file_path)
 
     try:
+        current_user.sheets_count = max(0, (current_user.sheets_count or 0) - 1)
         db.session.delete(sheet)
+        recalculate_user_reputation(current_user)
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
         return jsonify({"error": "Errore durante l'eliminazione della scheda"}), 500
-
 
     for path in (main_pdf_path, solution_pdf_path):
         if path and os.path.exists(path):
@@ -327,8 +331,6 @@ def delete_sheet(sheet_id:int):
                 pass
 
     return jsonify({"message": "Scheda eliminata con successo", "id": sheet_id}), 200
-
-
 
 
 @sheets_bp.route("/sheets/<int:sheet_id>", methods=["PATCH"])
@@ -372,7 +374,6 @@ def update_sheet_metadata(sheet_id: int):
             setattr(sheet, field, clean_val)
             updated = True
 
-
     optional_str_fields = {
         "keywords": 255,
         "description": 100,
@@ -391,7 +392,6 @@ def update_sheet_metadata(sheet_id: int):
             else:
                 return jsonify({"error": f"Il campo '{field}' deve essere una stringa o null"}), 400
             updated = True
-
 
     if "is_scanned" in data:
         if not isinstance(data["is_scanned"], bool):
@@ -420,3 +420,18 @@ def update_sheet_metadata(sheet_id: int):
         return jsonify({"error": "Errore durante il salvataggio delle modifiche"}), 500
 
     return jsonify(sheet_schema.dump(sheet)), 200
+
+
+@sheets_bp.route("/me/my_sheets", methods=["GET"])
+@login_required
+def get_my_sheets():
+    rows = (
+        db.session.execute(
+            db.select(ExerciseSheet)
+            .where(ExerciseSheet.user_id == current_user.id)
+            .order_by(ExerciseSheet.created_at.desc(), ExerciseSheet.id.desc())
+        )
+        .scalars()
+        .all()
+    )
+    return jsonify({"items": sheets_schema.dump(rows)}), 200

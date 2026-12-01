@@ -4,6 +4,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import SQLAlchemyError
 from backend.extensions import db, limiter
 from backend.models import ExerciseSheet, SheetComment, SolutionRating
+from backend.reputation import recalculate_user_reputation
 
 interactions_bp = Blueprint("interactions", __name__, url_prefix="/api")
 
@@ -76,6 +77,7 @@ def create_sheet_comment(sheet_id: int):
     try:
         db.session.add(comment)
         current_user.comments_count = (current_user.comments_count or 0) + 1
+        recalculate_user_reputation(current_user)
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -98,6 +100,7 @@ def delete_comment(comment_id: int):
     try:
         db.session.delete(comment)
         current_user.comments_count = max(0, (current_user.comments_count or 0) - 1)
+        recalculate_user_reputation(current_user)
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -156,6 +159,9 @@ def set_sheet_rating(sheet_id: int):
     if isinstance(rating_val, bool) or not isinstance(rating_val, int) or not (1 <= rating_val <= 5):
         return jsonify({"error": "Il voto deve essere un numero intero compreso tra 1 e 5"}), 400
 
+    if sheet.user_id == current_user.id:
+        return jsonify({"error": "Non puoi valutare una scheda caricata da te"}), 403
+
     existing = SolutionRating.query.filter_by(
         sheet_id=sheet_id,
         user_id=current_user.id,
@@ -180,7 +186,9 @@ def set_sheet_rating(sheet_id: int):
         )
         sheet.solution_rating_avg = round(float(avg_val), 2) if avg_val is not None else None
         sheet.solution_ratings_count = total_votes
+        recalculate_user_reputation(sheet.user)
         db.session.commit()
+
     except SQLAlchemyError:
         db.session.rollback()
         return jsonify({"error": "Errore durante il salvataggio della valutazione"}), 500

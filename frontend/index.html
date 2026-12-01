@@ -582,6 +582,26 @@
             const [loading, setLoading] = useState(true);
             const [error, setError] = useState(null);
 
+            // Stati per commenti
+            const [comments, setComments] = useState([]);
+            const [loadingComments, setLoadingComments] = useState(true);
+            const [commentBody, setCommentBody] = useState("");
+            const [exerciseRef, setExerciseRef] = useState("");
+            const [submittingComment, setSubmittingComment] = useState(false);
+
+            // Stati per rating
+            const [ratingInfo, setRatingInfo] = useState({
+                has_solutions: false,
+                average_rating: null,
+                ratings_count: 0,
+                user_rating: null,
+            });
+            const [ratingValue, setRatingValue] = useState(5);
+            const [submittingRating, setSubmittingRating] = useState(false);
+
+            // Errori azioni (commenti/rating)
+            const [feedbackError, setFeedbackError] = useState(null);
+
             useEffect(() => {
                 setLoading(true);
                 setError(null);
@@ -597,6 +617,94 @@
                     .catch((err) => setError(err.message))
                     .finally(() => setLoading(false));
             }, [sheetId]);
+
+            useEffect(() => {
+                if (!sheetId) return;
+
+                setLoadingComments(true);
+                setFeedbackError(null);
+
+                apiFetch(`/api/sheets/${sheetId}/comments`)
+                    .then((data) => {
+                        if (Array.isArray(data)) {
+                            setComments(data);
+                        } else {
+                            setComments([]);
+                        }
+                    })
+                    .catch((err) => {
+                        setComments([]);
+                        setFeedbackError(err.message);
+                    })
+                    .finally(() => setLoadingComments(false));
+
+                apiFetch(`/api/sheets/${sheetId}/rating`)
+                    .then((data) => {
+                        setRatingInfo(data);
+                        if (data.user_rating) {
+                            setRatingValue(data.user_rating);
+                        }
+                    })
+                    .catch(() => { });
+            }, [sheetId, loggedUser]);
+
+            async function handleSubmitRating(event) {
+                event.preventDefault();
+                setSubmittingRating(true);
+                setFeedbackError(null);
+
+                try {
+                    const updated = await apiFetch(`/api/sheets/${sheetId}/rating`, {
+                        method: "POST",
+                        body: JSON.stringify({ rating: Number(ratingValue) }),
+                    });
+                    setRatingInfo(updated);
+                } catch (err) {
+                    setFeedbackError(err.message);
+                } finally {
+                    setSubmittingRating(false);
+                }
+            }
+
+            async function handleSubmitComment(event) {
+                event.preventDefault();
+                if (!commentBody.trim()) return;
+
+                setSubmittingComment(true);
+                setFeedbackError(null);
+
+                try {
+                    const payload = { body: commentBody.trim() };
+                    if (exerciseRef.trim()) {
+                        payload.exercise_reference = exerciseRef.trim();
+                    }
+
+                    const created = await apiFetch(`/api/sheets/${sheetId}/comments`, {
+                        method: "POST",
+                        body: JSON.stringify(payload),
+                    });
+
+                    setComments((prev) => [created, ...prev]);
+                    setCommentBody("");
+                    setExerciseRef("");
+                } catch (err) {
+                    setFeedbackError(err.message);
+                } finally {
+                    setSubmittingComment(false);
+                }
+            }
+
+            async function handleDeleteComment(commentId) {
+                if (!window.confirm("Vuoi eliminare questo commento?")) return;
+                setFeedbackError(null);
+
+                try {
+                    await apiFetch(`/api/comments/${commentId}`, { method: "DELETE" });
+                    setComments((prev) => prev.filter((c) => c.id !== commentId));
+                } catch (err) {
+                    setFeedbackError(err.message);
+                }
+            }
 
             if (loading) {
                 return <div className="text-center py-5 text-muted">Caricamento dettaglio scheda...</div>;
@@ -614,7 +722,7 @@
 
             if (!sheet) return null;
 
-            //preparazione badge
+            // Preparazione badge
             let badgeArea = null;
             if (sheet.area) {
                 badgeArea = <span className="badge bg-primary">{sheet.area}</span>;
@@ -657,6 +765,199 @@
                 testoDescrizione = sheet.description;
             }
 
+            // Preparazione blocco valutazione
+            let testoMediaVoti = "Nessuna valutazione";
+            if (ratingInfo.average_rating !== null && ratingInfo.average_rating !== undefined) {
+                testoMediaVoti = `${ratingInfo.average_rating} / 5 (${ratingInfo.ratings_count} voti)`;
+            }
+
+            let testoBottoneVoto = "Invia voto";
+            if (submittingRating) {
+                testoBottoneVoto = "Salvo...";
+            } else if (ratingInfo.user_rating) {
+                testoBottoneVoto = "Aggiorna voto";
+            }
+
+            let votoCorrenteBox = null;
+            if (ratingInfo.user_rating) {
+                votoCorrenteBox = (
+                    <small className="text-muted">
+                        Il tuo voto attuale: <strong>{ratingInfo.user_rating}/5</strong>
+                    </small>
+                );
+            }
+
+            const isOwner = Boolean(loggedUser && sheet.user_id && loggedUser.id === sheet.user_id);
+
+            let contenutoValutazione;
+            if (!sheet.has_solutions) {
+                contenutoValutazione = (
+                    <p className="text-muted small mb-0">
+                        Questa scheda non ha soluzioni, quindi non può ricevere una valutazione.
+                    </p>
+                );
+            } else if (!loggedUser) {
+                contenutoValutazione = (
+                    <p className="text-muted small mb-0">
+                        Accedi per lasciare una valutazione da 1 a 5 stelle.
+                    </p>
+                );
+            } else if (isOwner) {
+                contenutoValutazione = (
+                    <p className="text-muted small mb-0">
+                        Non puoi valutare una scheda che hai caricato tu.
+                    </p>
+                );
+            } else {
+                contenutoValutazione = (
+                    <form onSubmit={handleSubmitRating} className="d-flex align-items-center gap-2 flex-wrap">
+                        <select
+                            className="form-select form-select-sm w-auto"
+                            value={ratingValue}
+                            onChange={(e) => setRatingValue(Number(e.target.value))}
+                            disabled={submittingRating}
+                        >
+                            <option value={5}>5 stelle</option>
+                            <option value={4}>4 stelle</option>
+                            <option value={3}>3 stelle</option>
+                            <option value={2}>2 stelle</option>
+                            <option value={1}>1 stella</option>
+                        </select>
+                        <button
+                            type="submit"
+                            className="btn btn-primary btn-sm"
+                            disabled={submittingRating}
+                        >
+                            {testoBottoneVoto}
+                        </button>
+                        {votoCorrenteBox}
+                    </form>
+                );
+            }
+
+            // Preparazione blocco commenti
+            let testoBottoneCommento = "Pubblica commento";
+            if (submittingComment) {
+                testoBottoneCommento = "Pubblico...";
+            }
+
+            let formCommento;
+            if (loggedUser) {
+                formCommento = (
+                    <form onSubmit={handleSubmitComment} className="mb-4">
+                        <div className="mb-2">
+                            <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                maxLength={120}
+                                placeholder="Riferimento esercizio opzionale (es. Esercizio 2, punto b)"
+                                value={exerciseRef}
+                                onChange={(e) => setExerciseRef(e.target.value)}
+                                disabled={submittingComment}
+                            />
+                        </div>
+                        <div className="mb-2">
+                            <textarea
+                                className="form-control form-control-sm"
+                                rows="3"
+                                maxLength={2000}
+                                placeholder="Scrivi un commento, chiarimento o consiglio..."
+                                value={commentBody}
+                                onChange={(e) => setCommentBody(e.target.value)}
+                                disabled={submittingComment}
+                                required
+                            />
+                        </div>
+                        <div className="d-flex justify-content-between align-items-center">
+                            <small className="text-muted">{commentBody.length}/2000</small>
+                            <button
+                                type="submit"
+                                className="btn btn-primary btn-sm"
+                                disabled={submittingComment || !commentBody.trim()}
+                            >
+                                {testoBottoneCommento}
+                            </button>
+                        </div>
+                    </form>
+                );
+            } else {
+                formCommento = (
+                    <p className="text-muted small mb-3">
+                        Accedi per pubblicare un commento.
+                    </p>
+                );
+            }
+
+            let elencoCommenti;
+            if (loadingComments) {
+                elencoCommenti = <p className="text-muted small mb-0">Caricamento commenti...</p>;
+            } else if (comments.length === 0) {
+                elencoCommenti = <p className="text-muted small mb-0">Nessun commento ancora presente.</p>;
+            } else {
+                elencoCommenti = (
+                    <div className="list-group list-group-flush">
+                        {comments.map((c) => {
+                            let nomeCommentatore = "Utente";
+                            if (c.username) {
+                                nomeCommentatore = c.username;
+                            }
+
+                            let badgeRiferimento = null;
+                            if (c.exercise_reference) {
+                                badgeRiferimento = (
+                                    <span className="badge bg-light text-dark border ms-2">
+                                        {c.exercise_reference}
+                                    </span>
+                                );
+                            }
+
+                            let dataCommento = null;
+                            if (c.created_at) {
+                                dataCommento = (
+                                    <small className="text-muted d-block">
+                                        {new Date(c.created_at).toLocaleString("it-IT")}
+                                    </small>
+                                );
+                            }
+
+                            let pulsanteElimina = null;
+                            if (loggedUser && loggedUser.id === c.user_id) {
+                                pulsanteElimina = (
+                                    <button
+                                        type="button"
+                                        className="btn btn-outline-danger btn-sm"
+                                        onClick={() => handleDeleteComment(c.id)}
+                                    >
+                                        Elimina
+                                    </button>
+                                );
+                            }
+
+                            return (
+                                <div key={c.id} className="list-group-item px-0">
+                                    <div className="d-flex justify-content-between align-items-start gap-2">
+                                        <div>
+                                            <strong>{nomeCommentatore}</strong>
+                                            {badgeRiferimento}
+                                            {dataCommento}
+                                        </div>
+                                        {pulsanteElimina}
+                                    </div>
+                                    <p className="mt-2 mb-0 small" style={{ whiteSpace: "pre-line" }}>
+                                        {c.body}
+                                    </p>
+                                </div>
+                            );
+                        })}
+                    </div>
+                );
+            }
+
+            let boxFeedbackErrore = null;
+            if (feedbackError) {
+                boxFeedbackErrore = <div className="alert alert-danger py-2 small">{feedbackError}</div>;
+            }
+
             return (
                 <div>
                     <button type="button" className="btn btn-outline-secondary btn-sm mb-3" onClick={onBack}>← Torna al catalogo
@@ -683,7 +984,7 @@
                         </div>
 
                         <div className="col-md-7">
-                            <div className="card shadow-sm">
+                            <div className="card shadow-sm mb-4">
                                 <div className="card-body p-4">
                                     <div className="d-flex flex-wrap gap-2 mb-2">
                                         {badgeArea}
@@ -701,6 +1002,30 @@
                                     <p className="card-text">{testoDescrizione}</p>
                                 </div>
                             </div>
+
+                            {boxFeedbackErrore}
+
+                            {/* Valutazione soluzioni */}
+                            <div className="card shadow-sm mb-4">
+                                <div className="card-body p-4">
+                                    <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                        <h5 className="mb-0">Valutazione soluzioni</h5>
+                                        <span className="badge bg-warning text-dark">
+                                            {testoMediaVoti}
+                                        </span>
+                                    </div>
+                                    {contenutoValutazione}
+                                </div>
+                            </div>
+
+                            {/* Sezione Commenti */}
+                            <div className="card shadow-sm">
+                                <div className="card-body p-4">
+                                    <h5 className="mb-3">Commenti ({comments.length})</h5>
+                                    {formCommento}
+                                    {elencoCommenti}
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -708,42 +1033,25 @@
         }
 
         //componente 5 uploadpage
-        function UploadPage({ user, onSuccess, onCancel }) {
-            const [form, setForm] = useState({
-                title: "",
-                area: "",
-                subject: "",
-                category: "",
-                difficulty: "medio",
-                keywords: "",
-                has_solutions: false,
-                is_scanned: false,
-                description: "",
-            });
+        function UploadPage({ user, onCancel, onSuccess }) {
+            let areaIniziale = "";
+            if (user && user.area) {
+                areaIniziale = user.area;
+            }
+
+            const [title, setTitle] = useState("");
+            const [area, setArea] = useState(areaIniziale);
+            const [subject, setSubject] = useState("");
+            const [category, setCategory] = useState("esercizi_pratici");
+            const [difficulty, setDifficulty] = useState("base");
+            const [hasSolutions, setHasSolutions] = useState("false");
+            const [isScanned, setIsScanned] = useState("false");
+            const [keywords, setKeywords] = useState("");
+            const [description, setDescription] = useState("");
             const [file, setFile] = useState(null);
+
             const [submitting, setSubmitting] = useState(false);
             const [error, setError] = useState(null);
-
-            function handleChange(event) {
-                const name = event.target.name;
-                let value;
-
-                if (event.target.type === "checkbox") {
-                    value = event.target.checked;
-                } else {
-                    value = event.target.value;
-                }
-
-                setForm({ ...form, [name]: value });
-            }
-
-            function handleFileChange(event) {
-                if (event.target.files && event.target.files.length > 0) {
-                    setFile(event.target.files[0]);
-                } else {
-                    setFile(null);
-                }
-            }
 
             async function handleSubmit(event) {
                 event.preventDefault();
@@ -754,32 +1062,38 @@
                     return;
                 }
 
+                const formData = new FormData();
+                formData.append("file", file);
+                formData.append("title", title.trim());
+                formData.append("area", area.trim());
+                formData.append("subject", subject.trim());
+                formData.append("category", category.trim());
+                formData.append("difficulty", difficulty);
+                formData.append("has_solutions", hasSolutions);
+                formData.append("is_scanned", isScanned);
+                if (keywords.trim()) {
+                    formData.append("keywords", keywords.trim());
+                }
+                if (description.trim()) {
+                    formData.append("description", description.trim());
+                }
+
                 setSubmitting(true);
-
                 try {
-                    const formData = new FormData();
-                    formData.append("file", file);
-                    formData.append("title", form.title);
-                    formData.append("area", form.area);
-                    formData.append("subject", form.subject);
-                    formData.append("category", form.category);
-                    formData.append("difficulty", form.difficulty);
-                    formData.append("keywords", form.keywords);
-                    formData.append("has_solutions", String(form.has_solutions));
-                    formData.append("is_scanned", String(form.is_scanned));
-                    formData.append("description", form.description);
-
-                    const data = await apiFetch("/api/sheets/upload", {
+                    const created = await apiFetch("/api/sheets/upload", {
                         method: "POST",
                         body: formData,
                     });
-
                     let newId = null;
-                    if (data && data.id) {
-                        newId = data.id;
+                    if (created && created.id) {
+                        newId = created.id;
+                    } else if (created && created.sheet && created.sheet.id) {
+                        newId = created.sheet.id;
                     }
 
-                    onSuccess(newId);
+                    if (onSuccess) {
+                        onSuccess(newId);
+                    }
                 } catch (err) {
                     setError(err.message);
                 } finally {
@@ -787,86 +1101,67 @@
                 }
             }
 
-            let alertErrore = null;
+            let boxErroreUpload = null;
             if (error) {
-                alertErrore = <div className="alert alert-danger">{error}</div>;
+                boxErroreUpload = <div className="alert alert-danger py-2">{error}</div>;
             }
 
-            let testoBottone = "Pubblica scheda";
+            let testoBottoneUpload = "Carica scheda";
             if (submitting) {
-                testoBottone = "Caricamento in corso...";
+                testoBottoneUpload = "Caricamento...";
             }
+
             return (
                 <div className="row justify-content-center">
-                    <div className="col-md-8 col-lg-6">
+                    <div className="col-lg-7">
                         <div className="card shadow-sm">
                             <div className="card-body p-4">
-                                <h4 className="mb-3">Carica una nuova scheda</h4>
-                                <p className="text-muted small mb-4">
-                                    Condividi un file PDF con esercizi universitari.
-                                </p>
+                                <h4 className="mb-3">Carica una nuova scheda (PDF)</h4>
 
-                                {alertErrore}
+                                {boxErroreUpload}
 
                                 <form onSubmit={handleSubmit}>
                                     <div className="mb-3">
-                                        <label className="form-label">File PDF *</label>
-                                        <input
-                                            type="file"
-                                            accept=".pdf,application/pdf"
-                                            className="form-control"
-                                            onChange={handleFileChange}
-                                            required
-                                        />
-                                    </div>
-
-                                    <div className="mb-3">
-                                        <label className="form-label">Titolo della scheda *</label>
+                                        <label className="form-label">Titolo *</label>
                                         <input
                                             type="text"
-                                            name="title"
                                             className="form-control"
-                                            placeholder="Es. Esercizi svolti sugli integrali doppi"
-                                            value={form.title}
-                                            onChange={handleChange}
+                                            maxLength={200}
+                                            value={title}
+                                            onChange={(e) => setTitle(e.target.value)}
                                             required
                                         />
                                     </div>
 
                                     <div className="row g-3 mb-3">
-                                        <div className="col-md-4">
-                                            <label className="form-label">Area *</label>
-                                            <input
-                                                type="text"
-                                                name="area"
-                                                className="form-control"
-                                                placeholder="Es. Matematica"
-                                                value={form.area}
-                                                onChange={handleChange}
+                                        <div className="col-md-6">
+                                            <label className="form-label">Area di studio *</label>
+                                            <select
+                                                className="form-select"
+                                                value={area}
+                                                onChange={(e) => setArea(e.target.value)}
                                                 required
-                                            />
+                                            >
+                                                <option value="">Seleziona un'area...</option>
+                                                <option value="Ingegneria">Ingegneria</option>
+                                                <option value="Informatica">Informatica</option>
+                                                <option value="Matematica">Matematica</option>
+                                                <option value="Fisica">Fisica</option>
+                                                <option value="Economia">Economia</option>
+                                                <option value="Medicina">Medicina</option>
+                                                <option value="Giurisprudenza">Giurisprudenza</option>
+                                                <option value="Altro">Altro</option>
+                                            </select>
                                         </div>
-                                        <div className="col-md-4">
+
+                                        <div className="col-md-6">
                                             <label className="form-label">Materia *</label>
                                             <input
                                                 type="text"
-                                                name="subject"
                                                 className="form-control"
-                                                placeholder="Es. Analisi 2"
-                                                value={form.subject}
-                                                onChange={handleChange}
-                                                required
-                                            />
-                                        </div>
-                                        <div className="col-md-4">
-                                            <label className="form-label">Categoria *</label>
-                                            <input
-                                                type="text"
-                                                name="category"
-                                                className="form-control"
-                                                placeholder="Es. Integrali"
-                                                value={form.category}
-                                                onChange={handleChange}
+                                                placeholder="Es. Analisi 1, Algoritmi..."
+                                                value={subject}
+                                                onChange={(e) => setSubject(e.target.value)}
                                                 required
                                             />
                                         </div>
@@ -874,74 +1169,99 @@
 
                                     <div className="row g-3 mb-3">
                                         <div className="col-md-6">
+                                            <label className="form-label">Categoria *</label>
+                                            <select
+                                                className="form-select"
+                                                value={category}
+                                                onChange={(e) => setCategory(e.target.value)}
+                                                required
+                                            >
+                                                <option value="esercizi_pratici">Esercizi pratici</option>
+                                                <option value="simulazione_esame">Simulazione esame</option>
+                                                <option value="domande_ripasso">Domande di ripasso</option>
+                                            </select>
+                                        </div>
+
+                                        <div className="col-md-6">
                                             <label className="form-label">Difficoltà *</label>
                                             <select
-                                                name="difficulty"
                                                 className="form-select"
-                                                value={form.difficulty}
-                                                onChange={handleChange}
+                                                value={difficulty}
+                                                onChange={(e) => setDifficulty(e.target.value)}
+                                                required
                                             >
                                                 <option value="base">Base</option>
                                                 <option value="medio">Medio</option>
                                                 <option value="esame">Esame</option>
                                             </select>
                                         </div>
+                                    </div>
+
+                                    <div className="row g-3 mb-3">
                                         <div className="col-md-6">
-                                            <label className="form-label">Parole chiave</label>
-                                            <input
-                                                type="text"
-                                                name="keywords"
-                                                className="form-control"
-                                                placeholder="Es. derivate, limiti, serie"
-                                                value={form.keywords}
-                                                onChange={handleChange}
-                                            />
+                                            <label className="form-label">Contiene soluzioni? *</label>
+                                            <select
+                                                className="form-select"
+                                                value={hasSolutions}
+                                                onChange={(e) => setHasSolutions(e.target.value)}
+                                            >
+                                                <option value="false">No (solo tracce)</option>
+                                                <option value="true">Sì (con soluzioni)</option>
+                                            </select>
+                                        </div>
+
+                                        <div className="col-md-6">
+                                            <label className="form-label">È scannerizzato? *</label>
+                                            <select
+                                                className="form-select"
+                                                value={isScanned}
+                                                onChange={(e) => setIsScanned(e.target.value)}
+                                            >
+                                                <option value="false">No (PDF digitale)</option>
+                                                <option value="true">Sì (scansione)</option>
+                                            </select>
                                         </div>
                                     </div>
 
-                                    <div className="d-flex gap-4 mb-3">
-                                        <div className="form-check">
-                                            <input
-                                                type="checkbox"
-                                                id="checkSolutions"
-                                                name="has_solutions"
-                                                className="form-check-input"
-                                                checked={form.has_solutions}
-                                                onChange={handleChange}
-                                            />
-                                            <label className="form-check-label" htmlFor="checkSolutions">
-                                                Contiene le soluzioni
-                                            </label>
-                                        </div>
+                                    <div className="mb-3">
+                                        <label className="form-label">Parole chiave (opzionale)</label>
+                                        <input
+                                            type="text"
+                                            className="form-control"
+                                            maxLength={255}
+                                            placeholder="Es. integrali, limiti, grafi"
+                                            value={keywords}
+                                            onChange={(e) => setKeywords(e.target.value)}
+                                        />
+                                    </div>
 
-                                        <div className="form-check">
-                                            <input
-                                                type="checkbox"
-                                                id="checkScanned"
-                                                name="is_scanned"
-                                                className="form-check-input"
-                                                checked={form.is_scanned}
-                                                onChange={handleChange}
-                                            />
-                                            <label className="form-check-label" htmlFor="checkScanned">
-                                                È una scansione (PDF scansionato)
-                                            </label>
-                                        </div>
+                                    <div className="mb-3">
+                                        <label className="form-label">Breve descrizione (opzionale, max 100 caratteri)</label>
+                                        <input
+                                            type="text"
+                                            className="form-control"
+                                            maxLength={100}
+                                            value={description}
+                                            onChange={(e) => setDescription(e.target.value)}
+                                        />
+                                        <small className="text-muted">{description.length}/100</small>
                                     </div>
 
                                     <div className="mb-4">
-                                        <label className="form-label">
-                                            Descrizione breve ({form.description.length}/100)
-                                        </label>
-                                        <textarea
-                                            name="description"
-                                            rows="2"
-                                            maxLength={100}
+                                        <label className="form-label">File PDF *</label>
+                                        <input
+                                            type="file"
+                                            accept=".pdf,application/pdf"
                                             className="form-control"
-                                            placeholder="Max 100 caratteri..."
-                                            value={form.description}
-                                            onChange={handleChange}
-                                        ></textarea>
+                                            onChange={(e) => {
+                                                if (e.target.files && e.target.files[0]) {
+                                                    setFile(e.target.files[0]);
+                                                } else {
+                                                    setFile(null);
+                                                }
+                                            }}
+                                            required
+                                        />
                                     </div>
 
                                     <div className="d-flex justify-content-end gap-2">
@@ -958,7 +1278,7 @@
                                             className="btn btn-primary"
                                             disabled={submitting}
                                         >
-                                            {testoBottone}
+                                            {testoBottoneUpload}
                                         </button>
                                     </div>
                                 </form>
@@ -970,10 +1290,12 @@
         }
 
         //componente 6 profilepage
-        function ProfilePage({ user, onUserUpdate, onOpenSheet, onNavigate }) {
+        function ProfilePage({ user, onAccountDeleted, onUserUpdate, onOpenSheet, onNavigate }) {
             const [mySheets, setMySheets] = useState([]);
             const [loading, setLoading] = useState(true);
             const [error, setError] = useState(null);
+            const [recentSheets, setRecentSheets] = useState([]);
+            const [loadingRecent, setLoadingRecent] = useState(true);
 
             // Stati per la modifica della bio
             const [editingBio, setEditingBio] = useState(false);
@@ -993,13 +1315,9 @@
                 setLoading(true);
                 setError(null);
 
-                apiFetch("/api/sheets")
+                apiFetch("/api/me/my_sheets")
                     .then((data) => {
-                        const allItems = data.items || [];
-                        const filtered = allItems.filter((item) => {
-                            return item.user_id === user.id || item.author_id === user.id;
-                        });
-                        setMySheets(filtered);
+                        setMySheets(data.items || []);
                     })
                     .catch((err) => setError(err.message))
                     .finally(() => setLoading(false));
@@ -1038,6 +1356,24 @@
                     setMySheets(updatedList);
                 } catch (err) {
                     alert("Errore durante l'eliminazione: " + err.message);
+                }
+            }
+
+            async function handleDeleteAccount() {
+                const conferma = window.confirm(
+                    "Sei sicuro di voler eliminare definitivamente il tuo account e tutte le schede caricate?"
+                );
+                if (!conferma) {
+                    return;
+                }
+
+                try {
+                    await apiFetch("/api/me", { method: "DELETE" });
+                    if (onAccountDeleted) {
+                        onAccountDeleted();
+                    }
+                } catch (err) {
+                    alert("Errore durante l'eliminazione dell'account: " + err.message);
                 }
             }
 
@@ -1161,8 +1497,7 @@
                                                     className="btn btn-light btn-sm border"
                                                     onClick={() => setEditingBio(false)}
                                                     disabled={savingBio}
-                                                >
-                                                    Annulla
+                                                >Annulla
                                                 </button>
                                                 <button
                                                     type="submit"
@@ -1190,6 +1525,13 @@
                                         <strong>{mySheets.length}</strong>
                                     </li>
                                 </ul>
+                                <hr className="my-3" />
+                                <button
+                                    type="button"
+                                    className="btn btn-outline-danger btn-sm w-100"
+                                    onClick={handleDeleteAccount}
+                                >Elimina account
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -1326,6 +1668,10 @@
                                 onUserUpdate={(updatedUser) => setUser(updatedUser)}
                                 onNavigate={navigateTo}
                                 onOpenSheet={(id) => navigateTo({ name: "details", id })}
+                                onAccountDeleted={() => {
+                                    setUser(null);
+                                    navigateTo({ name: "home" });
+                                }}
                             />
                         )}
                     </main>
