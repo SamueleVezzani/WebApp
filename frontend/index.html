@@ -30,8 +30,8 @@
             if (clean === "/register") return { name: "auth", mode: "register" };
             if (clean === "/upload") return { name: "upload" };
             if (clean === "/profile") return { name: "profile" };
-            const detailMatch = clean.match(/^\/sheets\/(\d+)$/);
-            if (detailMatch) return { name: "detail", id: Number(detailMatch[1]) };
+            const detailsMatch = clean.match(/^\/sheets\/(\d+)$/);
+            if (detailsMatch) return { name: "details", id: Number(detailsMatch[1]) };
             return { name: "home" };
         }
 
@@ -40,7 +40,7 @@
             if (page.name === "auth") return page.mode === "register" ? "/register" : "/login";
             if (page.name === "upload") return "/upload";
             if (page.name === "profile") return "/profile";
-            if (page.name === "detail" && page.id) return `/sheets/${page.id}`;
+            if (page.name === "details" && page.id) return `/sheets/${page.id}`;
             return "/";
         }
 
@@ -129,7 +129,40 @@
                 sezioneRecenti = (
                     <div className="row g-4">
                         {recentSheets.map((sheet) => (
-                            <div key={sheet.id} className="col-md-4">...</div>
+                            <div key={sheet.id} className="col-md-4">
+                                <div className="card h-100 shadow-sm">
+                                    <img
+                                        src={`/api/sheets/${sheet.id}/preview`}
+                                        alt={sheet.title}
+                                        className="card-img-top border-bottom"
+                                        style={{ cursor: "pointer", height: "200px", objectFit: "cover" }}
+                                        onClick={() => onOpenSheet(sheet.id)}
+                                    />
+                                    <div className="card-body d-flex flex-column">
+                                        <div className="d-flex flex-wrap gap-1 mb-2">
+                                            {sheet.area && <span className="badge bg-primary">{sheet.area}</span>}
+                                            {sheet.subject && <span className="badge bg-secondary">{sheet.subject}</span>}
+                                            {sheet.has_solutions && <span className="badge bg-success">Con soluzioni</span>}
+                                        </div>
+                                        <h6
+                                            className="card-title mb-2"
+                                            style={{ cursor: "pointer" }}
+                                            onClick={() => onOpenSheet(sheet.id)}
+                                        >
+                                            {sheet.title}
+                                        </h6>
+                                        <p className="card-text text-muted small flex-grow-1">
+                                            {sheet.description || "Nessuna descrizione disponibile."}
+                                        </p>
+                                        <button
+                                            type="button"
+                                            className="btn btn-outline-primary btn-sm mt-2 align-self-start"
+                                            onClick={() => onOpenSheet(sheet.id)}
+                                        >Apri scheda
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         ))}
                     </div>
                 );
@@ -609,7 +642,9 @@
             }
 
             let nomeAutore = "Utente";
-            if (sheet.author_username) {
+            if (sheet.user_username) {
+                nomeAutore = sheet.user_username;
+            } else if (sheet.author_username) {
                 nomeAutore = sheet.author_username;
             }
 
@@ -937,10 +972,20 @@
         }
 
         //componente 6 profilepage
-        function ProfilePage({ user, onOpenSheet, onNavigate }) {
+        function ProfilePage({ user, onUserUpdate, onOpenSheet, onNavigate }) {
             const [mySheets, setMySheets] = useState([]);
             const [loading, setLoading] = useState(true);
             const [error, setError] = useState(null);
+
+            // Stati per la modifica della bio
+            const [editingBio, setEditingBio] = useState(false);
+            const [bioInput, setBioInput] = useState(user?.bio || "");
+            const [savingBio, setSavingBio] = useState(false);
+            const [bioError, setBioError] = useState(null);
+
+            useEffect(() => {
+                setBioInput(user?.bio || "");
+            }, [user]);
 
             useEffect(() => {
                 if (!user) {
@@ -962,6 +1007,27 @@
                     .finally(() => setLoading(false));
             }, [user]);
 
+            async function handleSaveBio(event) {
+                event.preventDefault();
+                setSavingBio(true);
+                setBioError(null);
+
+                try {
+                    const updatedUser = await apiFetch("/api/me/profile", {
+                        method: "PATCH",
+                        body: JSON.stringify({ bio: bioInput }),
+                    });
+                    if (onUserUpdate) {
+                        onUserUpdate(updatedUser);
+                    }
+                    setEditingBio(false);
+                } catch (err) {
+                    setBioError(err.message);
+                } finally {
+                    setSavingBio(false);
+                }
+            }
+
             async function handleDelete(sheetId) {
                 const conferma = window.confirm("Sei sicuro di voler eliminare questa scheda?");
                 if (!conferma) {
@@ -970,7 +1036,6 @@
 
                 try {
                     await apiFetch(`/api/sheets/${sheetId}/delete`, { method: "DELETE" });
-                    // Rimuove subito la scheda eliminata dalla lista a schermo
                     const updatedList = mySheets.filter((item) => item.id !== sheetId);
                     setMySheets(updatedList);
                 } catch (err) {
@@ -1051,7 +1116,6 @@
 
             return (
                 <div className="row g-4">
-                    {/* Colonna sinistra: dati profilo */}
                     <div className="col-md-4">
                         <div className="card shadow-sm">
                             <div className="card-body text-center p-4">
@@ -1063,7 +1127,56 @@
                                 </div>
 
                                 <h4 className="mb-1">{user.username}</h4>
-                                <p className="text-muted small mb-3">{user.email}</p>
+                                <p className="text-muted small mb-2">{user.email}</p>
+
+                                {!editingBio ? (
+                                    <>
+                                        <p className="small text-secondary mb-2">{testoBio}</p>
+                                        <button
+                                            type="button"
+                                            className="btn btn-outline-secondary btn-sm mb-3"
+                                            onClick={() => {
+                                                setBioError(null);
+                                                setBioInput(user.bio || "");
+                                                setEditingBio(true);
+                                            }}
+                                        >
+                                            Modifica bio
+                                        </button>
+                                    </>
+                                ) : (
+                                    <form onSubmit={handleSaveBio} className="text-start mb-3">
+                                        {bioError && <div className="alert alert-danger py-1 small">{bioError}</div>}
+                                        <textarea
+                                            className="form-control form-control-sm mb-2"
+                                            rows="3"
+                                            maxLength={300}
+                                            placeholder="Scrivi una breve bio (max 300 caratteri)..."
+                                            value={bioInput}
+                                            onChange={(e) => setBioInput(e.target.value)}
+                                        />
+                                        <div className="d-flex justify-content-between align-items-center">
+                                            <small className="text-muted">{bioInput.length}/300</small>
+                                            <div className="d-flex gap-1">
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-light btn-sm border"
+                                                    onClick={() => setEditingBio(false)}
+                                                    disabled={savingBio}
+                                                >
+                                                    Annulla
+                                                </button>
+                                                <button
+                                                    type="submit"
+                                                    className="btn btn-primary btn-sm"
+                                                    disabled={savingBio}
+                                                >
+                                                    {savingBio ? "Salvo..." : "Salva"}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </form>
+                                )}
 
                                 <ul className="list-group list-group-flush text-start small border-top">
                                     <li className="list-group-item d-flex justify-content-between px-0">
@@ -1091,8 +1204,7 @@
                                 type="button"
                                 className="btn btn-primary btn-sm"
                                 onClick={() => onNavigate({ name: "upload" })}
-                            >
-                                + Nuova scheda
+                            >+ Nuova scheda
                             </button>
                         </div>
 
@@ -1166,13 +1278,13 @@
                             <HomePage
                                 user={user}
                                 onNavigate={navigateTo}
-                                onOpenSheet={(id) => navigateTo({ name: "detail", id })}
+                                onOpenSheet={(id) => navigateTo({ name: "details", id })}
                             />
                         )}
 
                         {activePage.name === "catalogue" && (
                             <Catalogue
-                                onOpenSheet={(id) => navigateTo({ name: "detail", id })}
+                                onOpenSheet={(id) => navigateTo({ name: "details", id })}
                             />
                         )}
 
@@ -1188,9 +1300,9 @@
                         )}
 
                         {activePage.name === "details" && (
-                            <SheetDetail
+                            <SheetDetails
                                 sheetId={activePage.id}
-                                user={user}
+                                loggedUser={user}
                                 onBack={() => navigateTo({ name: "catalogue" })}
                                 onNavigate={navigateTo}
                             />
@@ -1202,7 +1314,7 @@
                                 onCancel={() => navigateTo({ name: "catalogue" })}
                                 onSuccess={(newId) => {
                                     if (newId) {
-                                        navigateTo({ name: "detail", id: newId });
+                                        navigateTo({ name: "details", id: newId });
                                     } else {
                                         navigateTo({ name: "catalogue" });
                                     }
@@ -1213,8 +1325,9 @@
                         {activePage.name === "profile" && (
                             <ProfilePage
                                 user={user}
+                                onUserUpdate={(updatedUser) => setUser(updatedUser)}
                                 onNavigate={navigateTo}
-                                onOpenSheet={(id) => navigateTo({ name: "detail", id })}
+                                onOpenSheet={(id) => navigateTo({ name: "details", id })}
                             />
                         )}
                     </main>
