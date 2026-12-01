@@ -71,6 +71,49 @@
             return data ?? {};
         }
 
+        //componente -1
+        function Footer({ onNavigate }) {
+            return (
+                <footer className="bg-dark text-light border-top py-4 mt-auto">
+                    <div className="container d-flex flex-column flex-sm-row justify-content-between align-items-center gap-3 small">
+                        <div>
+                            <strong className="me-2">ExerciseSheets</strong>
+                            <span className="text-secondary">
+                                Condivisione collaborativa di schede di esercizi e simulazioni d'esame.
+                            </span>
+                        </div>
+
+                        <div className="d-flex flex-wrap gap-3">
+                            <button
+                                type="button"
+                                className="btn btn-link text-light text-decoration-none p-0 small"
+                                onClick={() => onNavigate({ name: "home" })}
+                            > Home
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-link text-light text-decoration-none p-0 small"
+                                onClick={() => onNavigate({ name: "catalogue" })}
+                            >Catalogo
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-link text-light text-decoration-none p-0 small"
+                                onClick={() => onNavigate({ name: "upload" })}
+                            >Carica PDF
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-link text-light text-decoration-none p-0 small"
+                                onClick={() => onNavigate({ name: "profile" })}
+                            >Profilo
+                            </button>
+                        </div>
+                    </div>
+                </footer>
+            );
+        }
+
         //componente 0 homepage
         function HomePage({ user, onNavigate, onOpenSheet }) {
             const [recentSheets, setRecentSheets] = useState([]);
@@ -171,8 +214,18 @@
             return (
                 <div>
                     <div className="p-5 mb-5 bg-white rounded-3 shadow-sm border text-center">
+                        <h1 className="display-6 fw-bold mb-3">ExerciseSheets</h1>
+                        <p className="lead text-muted mx-auto mb-4" style={{ maxWidth: "680px" }}>
+                            La piattaforma collaborativa per studenti dove trovare,
+                            condividere e valutare file di esercizi, simulazioni d'esame e
+                            soluzioni, divise per area di studio e materia.
+                        </p>
                         <div className="d-flex justify-content-center gap-3 flex-wrap">
-                            <button onClick={() => onNavigate({ name: "catalogue" })}>Esplora il catalogo
+                            <button
+                                type="button"
+                                className="btn btn-primary btn-lg"
+                                onClick={() => onNavigate({ name: "catalogue" })}
+                            >Esplora il catalogo
                             </button>
                             {bottoneAzioneSecondaria}
                         </div>
@@ -180,7 +233,11 @@
 
                     <div className="d-flex justify-content-between align-items-center mb-3">
                         <h4 className="mb-0">Ultime schede caricate</h4>
-                        <button onClick={() => onNavigate({ name: "catalogue" })}>Vedi tutte →
+                        <button
+                            type="button"
+                            className="btn btn-link text-decoration-none p-0"
+                            onClick={() => onNavigate({ name: "catalogue" })}
+                        >Vedi tutte →
                         </button>
                     </div >
                     {sezioneRecenti}
@@ -486,19 +543,64 @@
             } else {
                 contenuto = (
                     <div className="row g-4">
-                        {sheets.map((sheet) => (
-                            <div key={sheet.id} className="col-md-6 col-lg-4">
-                                <div className="card h-100 shadow-sm">
-                                    <img
-                                        src={`/api/sheets/${sheet.id}/preview`}
-                                        alt={sheet.title}
-                                        className="card-img-top"
-                                        style={{ cursor: "pointer" }}
-                                        onClick={() => onOpenSheet(sheet.id)}
-                                    />
+                        {sheets.map((sheet) => {
+                            let badgeArea = null;
+                            if (sheet.area) {
+                                badgeArea = <span className="badge bg-primary">{sheet.area}</span>;
+                            }
+
+                            let badgeMateria = null;
+                            if (sheet.subject) {
+                                badgeMateria = <span className="badge bg-secondary">{sheet.subject}</span>;
+                            }
+
+                            let badgeSoluzioni = null;
+                            if (sheet.has_solutions) {
+                                badgeSoluzioni = <span className="badge bg-success">Con soluzioni</span>;
+                            }
+
+                            let testoDescrizione = "Nessuna descrizione disponibile.";
+                            if (sheet.description) {
+                                testoDescrizione = sheet.description;
+                            }
+
+                            return (
+                                <div key={sheet.id} className="col-md-6 col-lg-4">
+                                    <div className="card h-100 shadow-sm">
+                                        <img
+                                            src={`/api/sheets/${sheet.id}/preview`}
+                                            alt={sheet.title}
+                                            className="card-img-top border-bottom"
+                                            style={{ cursor: "pointer", height: "200px", objectFit: "cover" }}
+                                            onClick={() => onOpenSheet(sheet.id)}
+                                        />
+                                        <div className="card-body d-flex flex-column">
+                                            <div className="d-flex flex-wrap gap-1 mb-2">
+                                                {badgeArea}
+                                                {badgeMateria}
+                                                {badgeSoluzioni}
+                                            </div>
+                                            <h6
+                                                className="card-title mb-2"
+                                                style={{ cursor: "pointer" }}
+                                                onClick={() => onOpenSheet(sheet.id)}
+                                            >
+                                                {sheet.title}
+                                            </h6>
+                                            <p className="card-text text-muted small flex-grow-1">
+                                                {testoDescrizione}
+                                            </p>
+                                            <button
+                                                type="button"
+                                                className="btn btn-outline-primary btn-sm mt-2 align-self-start"
+                                                onClick={() => onOpenSheet(sheet.id)}
+                                            >Apri scheda
+                                            </button>
+                                        </div>
+                                    </div>
                                 </div>
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 );
             }
@@ -882,9 +984,7 @@
                 );
             } else {
                 formCommento = (
-                    <p className="text-muted small mb-3">
-                        Accedi per pubblicare un commento.
-                    </p>
+                    <p className="text-muted small mb-3">Accedi per pubblicare un commento.</p>
                 );
             }
 
@@ -958,11 +1058,28 @@
                 boxFeedbackErrore = <div className="alert alert-danger py-2 small">{feedbackError}</div>;
             }
 
+            let bottoneDownload = (
+                <p className="text-muted small mb-0">
+                    Accedi per scaricare il PDF.
+                </p>
+            );
+
+            if (loggedUser) {
+                bottoneDownload = (
+                    <a
+                        href={`/api/sheets/${sheet.id}/download`}
+                        className="btn btn-primary"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >Scarica PDF
+                    </a>
+                );
+            }
+
             return (
                 <div>
                     <button type="button" className="btn btn-outline-secondary btn-sm mb-3" onClick={onBack}>← Torna al catalogo
                     </button>
-
                     <div className="row g-4">
                         <div className="col-md-5">
                             <div className="card shadow-sm">
@@ -972,13 +1089,7 @@
                                     className="card-img-top border-bottom"
                                 />
                                 <div className="card-body d-grid gap-2">
-                                    <a
-                                        href={`/api/sheets/${sheet.id}/download`}
-                                        className="btn btn-primary"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                    >Scarica PDF
-                                    </a>
+                                    {bottoneDownload}
                                 </div>
                             </div>
                         </div>
@@ -1675,6 +1786,11 @@
                             />
                         )}
                     </main>
+                    <footer>
+                        <div className="d-flex flex-column min-vh-100">
+                            <Footer onNavigate={navigateTo} />
+                        </div>
+                    </footer>
                 </>
             );
         }
