@@ -1852,7 +1852,7 @@
             }
 
             return (
-                <>
+                <div className="d-flex flex-column min-vh-100">
                     <Navbar user={user} onNavigate={navigateTo} onLogout={handleLogout} />
 
                     <main className="container pb-5">
@@ -1926,7 +1926,7 @@
                         )}
                     </main>
                     <Footer onNavigate={navigateTo} />
-                </>
+                </div>
             );
         }
 
