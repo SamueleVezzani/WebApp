@@ -121,15 +121,14 @@
             const [loading, setLoading] = useState(true);
 
             useEffect(() => {
-                let endpoint = "/api/sheets?sort=created_at_desc";
+                let endpoint = "/api/sheets?sort=created_at_desc&per_page=3";
                 if (user && user.area) {
                     endpoint += `&area=${encodeURIComponent(user.area)}`;
                 }
 
                 apiFetch(endpoint)
                     .then((data) => {
-                        const items = data.items || [];
-                        setRecentSheets(items.slice(0, 3));
+                        setRecentSheets(data.items || []);
                     })
                     .catch(() => {
                         setRecentSheets([]);
@@ -492,46 +491,78 @@
             const [loading, setLoading] = useState(true);
             const [error, setError] = useState(null);
 
-            const [q, setQ] = useState("");
+            const PER_PAGE = 12; // multiplo di 2 e 3: le righe della griglia (2 o 3 colonne) restano piene
+
+            const [q, setQ] = useState("");            // testo digitato nel campo di ricerca
+            const [appliedQ, setAppliedQ] = useState(""); // testo effettivamente cercato (dopo "Cerca")
             const [area, setArea] = useState("");
             const [onlySolutions, setOnlySolutions] = useState(false);
             const [sort, setSort] = useState("created_at_desc");
 
-            const caricaSchede = async () => {
+            const [page, setPage] = useState(1);
+            const [totalPages, setTotalPages] = useState(1);
+            const [total, setTotal] = useState(0);
+
+            // Un solo punto di caricamento: si riesegue quando cambia un filtro o la pagina.
+            // "cancelled" evita che una risposta vecchia sovrascriva quella più recente.
+            useEffect(() => {
+                let cancelled = false;
                 setLoading(true);
                 setError(null);
 
-                try {
-                    const params = new URLSearchParams();
-                    if (q.trim()) {
-                        params.set("q", q.trim());
-                    }
-                    if (area) {
-                        params.set("area", area);
-                    }
-                    if (onlySolutions) {
-                        params.set("has_solutions", "true");
-                    }
-                    if (sort) {
-                        params.set("sort", sort);
-                    }
-
-                    const data = await apiFetch(`/api/sheets?${params.toString()}`);
-                    setSheets(data.items || []);
-                } catch (err) {
-                    setError(err.message);
-                } finally {
-                    setLoading(false);
+                const params = new URLSearchParams();
+                if (appliedQ) {
+                    params.set("q", appliedQ);
                 }
-            };
+                if (area) {
+                    params.set("area", area);
+                }
+                if (onlySolutions) {
+                    params.set("has_solutions", "true");
+                }
+                params.set("sort", sort);
+                params.set("page", String(page));
+                params.set("per_page", String(PER_PAGE));
 
-            useEffect(() => {
-                caricaSchede();
-            }, [area, onlySolutions, sort]);
+                apiFetch(`/api/sheets?${params.toString()}`)
+                    .then((data) => {
+                        if (cancelled) return;
+                        const pagineTotali = data.total_pages || 1;
+                        // se la pagina richiesta non esiste più (es. schede eliminate), torna all'ultima
+                        if (page > pagineTotali) {
+                            setPage(pagineTotali);
+                            return;
+                        }
+                        setSheets(data.items || []);
+                        setTotal(data.total ?? 0);
+                        setTotalPages(pagineTotali);
+                        setLoading(false);
+                    })
+                    .catch((err) => {
+                        if (cancelled) return;
+                        setError(err.message);
+                        setLoading(false);
+                    });
+
+                return () => {
+                    cancelled = true;
+                };
+            }, [appliedQ, area, onlySolutions, sort, page]);
 
             const handleSearchSubmit = (event) => {
                 event.preventDefault();
-                caricaSchede();
+                setAppliedQ(q.trim());
+                setPage(1);
+            };
+
+            // ogni cambio di filtro riparte dalla prima pagina
+            const changeArea = (value) => { setArea(value); setPage(1); };
+            const changeSort = (value) => { setSort(value); setPage(1); };
+            const changeOnlySolutions = (value) => { setOnlySolutions(value); setPage(1); };
+
+            const goToPage = (nextPage) => {
+                setPage(nextPage);
+                window.scrollTo({ top: 0, behavior: "smooth" });
             };
 
             let contenuto;
@@ -610,6 +641,44 @@
                 );
             }
 
+            let conteggioRisultati = null;
+            let paginazione = null;
+            if (!loading && !error && total > 0) {
+                const primo = (page - 1) * PER_PAGE + 1;
+                const ultimo = Math.min(page * PER_PAGE, total);
+                conteggioRisultati = (
+                    <p className="text-muted small mb-3">
+                        {total === 1 ? "1 scheda trovata" : `${total} schede trovate`}
+                        {totalPages > 1 && ` (mostrate ${primo}–${ultimo})`}
+                    </p>
+                );
+
+                if (totalPages > 1) {
+                    paginazione = (
+                        <nav
+                            aria-label="Paginazione catalogo"
+                            className="d-flex justify-content-center align-items-center gap-3 mt-4"
+                        >
+                            <button
+                                type="button"
+                                className="btn btn-outline-primary btn-sm"
+                                onClick={() => goToPage(page - 1)}
+                                disabled={page <= 1}
+                            >← Precedente
+                            </button>
+                            <span className="small text-muted">Pagina {page} di {totalPages}</span>
+                            <button
+                                type="button"
+                                className="btn btn-outline-primary btn-sm"
+                                onClick={() => goToPage(page + 1)}
+                                disabled={page >= totalPages}
+                            >Successiva →
+                            </button>
+                        </nav>
+                    );
+                }
+            }
+
             return (
                 <div>
                     <div className="card shadow-sm mb-4">
@@ -629,7 +698,7 @@
                                     <select
                                         className="form-select"
                                         value={area}
-                                        onChange={(e) => setArea(e.target.value)}
+                                        onChange={(e) => changeArea(e.target.value)}
                                     >
                                         <option value="">Tutte le aree</option>
                                         <option value="Ingegneria">Ingegneria</option>
@@ -647,7 +716,7 @@
                                     <select
                                         className="form-select"
                                         value={sort}
-                                        onChange={(e) => setSort(e.target.value)}
+                                        onChange={(e) => changeSort(e.target.value)}
                                     >
                                         <option value="created_at_desc">Più recenti</option>
                                         <option value="created_at_asc">Meno recenti</option>
@@ -667,7 +736,7 @@
                                             type="checkbox"
                                             className="form-check-input"
                                             checked={onlySolutions}
-                                            onChange={(e) => setOnlySolutions(e.target.checked)}
+                                            onChange={(e) => changeOnlySolutions(e.target.checked)}
                                         />
                                         <label htmlFor="filterSolutions" className="form-check-label small">
                                             Mostra solo schede con soluzioni
@@ -678,7 +747,9 @@
                         </div>
                     </div>
 
+                    {conteggioRisultati}
                     {contenuto}
+                    {paginazione}
                 </div>
             );
         }
