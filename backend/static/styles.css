@@ -1,0 +1,145 @@
+:root {
+    --ecru: #EEE5D3;
+    --mulberry: #3A1830;
+    --jade: #00C46E;
+    --jade-scuro: #00A65C;
+    --bianco: #FFFFFF;
+    --mulberry-soft: rgba(58, 24, 48, 0.75);
+    --bordo: rgba(58, 24, 48, 0.16);
+}
+
+body,
+body.bg-light {
+    background-color: var(--ecru) !important;
+    color: var(--mulberry);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+label,
+strong,
+span,
+.card-title,
+.form-label,
+.form-check-label {
+    color: var(--mulberry);
+}
+
+.text-muted,
+.text-secondary {
+    color: var(--mulberry-soft) !important;
+}
+
+a,
+.btn-link {
+    color: var(--mulberry);
+}
+
+a:hover,
+.btn-link:hover {
+    color: var(--jade-scuro);
+}
+
+/* Navbar e footer bianchi */
+.navbar,
+.navbar.bg-dark,
+footer,
+footer.bg-dark {
+    background-color: var(--bianco) !important;
+    color: var(--mulberry) !important;
+    border-color: var(--bordo) !important;
+}
+
+.navbar .navbar-brand,
+.navbar .nav-link,
+footer .btn-link,
+footer .text-secondary {
+    color: var(--mulberry) !important;
+}
+
+.navbar .nav-link:hover,
+footer .btn-link:hover {
+    color: var(--jade-scuro) !important;
+}
+
+.navbar .btn-outline-light {
+    color: var(--mulberry);
+    border-color: var(--mulberry);
+}
+
+.navbar .btn-outline-light:hover {
+    background-color: var(--jade);
+    border-color: var(--jade);
+    color: var(--mulberry);
+}
+
+/* Superfici
+ */
+.bg-white,
+.card,
+.list-group-item {
+    background-color: var(--ecru) !important;
+    color: var(--mulberry);
+    border-color: var(--bordo) !important;
+}
+
+.form-control,
+.form-select {
+    background-color: var(--ecru);
+    border-color: var(--bordo);
+    color: var(--mulberry);
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--jade-scuro);
+    box-shadow: 0 0 0 0.2rem rgba(0, 196, 110, 0.22);
+}
+
+/* Dettagli jade volt */
+.btn-primary {
+    background-color: var(--jade);
+    border-color: var(--jade);
+    color: var(--mulberry);
+    font-weight: 600;
+}
+
+.btn-primary:hover,
+.btn-primary:focus,
+.btn-primary:active {
+    background-color: var(--jade-scuro);
+    border-color: var(--jade-scuro);
+    color: var(--mulberry);
+}
+
+.btn-outline-primary {
+    color: var(--mulberry);
+    border-color: var(--mulberry);
+}
+
+.btn-outline-primary:hover {
+    background-color: var(--jade);
+    border-color: var(--jade);
+    color: var(--mulberry);
+}
+
+.badge.bg-primary {
+    background-color: var(--mulberry) !important;
+    color: var(--ecru) !important;
+}
+
+.badge.bg-secondary {
+    background-color: rgba(58, 24, 48, 0.14) !important;
+    color: var(--mulberry) !important;
+}
+
+.badge.bg-success {
+    background-color: var(--jade) !important;
+    color: var(--mulberry) !important;
+    font-weight: 600;
+}

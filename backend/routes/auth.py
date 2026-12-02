@@ -147,6 +147,8 @@ def delete_user():
     for sheet in current_user.uploaded_sheets:
         if sheet.file_path:
             files_to_remove.append(os.path.join(upload_folder, sheet.file_path))
+            stem = os.path.splitext(os.path.basename(sheet.file_path))[0]
+            files_to_remove.append(os.path.join(upload_folder, "thumbs", f"{stem}.png"))
         if sheet.solution_file_path:
             files_to_remove.append(os.path.join(upload_folder, sheet.solution_file_path))
 

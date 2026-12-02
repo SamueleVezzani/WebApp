@@ -6,7 +6,7 @@ from backend.schemas import sheets_schema, sheet_schema
 from backend.validator import validate_pdf
 from sqlalchemy import case, func, or_ 
 from sqlalchemy.exc import SQLAlchemyError
-import os, pymupdf, io, uuid
+import os, pymupdf, uuid
 from backend.reputation import recalculate_user_reputation
 
 sheets_bp = Blueprint("sheets", __name__, url_prefix="/api")
@@ -51,6 +51,48 @@ def _resolve_upload_file_path(relative_path: str | None) -> str | None:
         return None
 
     return full_path
+
+
+THUMBS_SUBDIR = "thumbs"
+
+
+def _thumbnail_path(sheet: ExerciseSheet) -> str | None:
+    """Percorso della preview PNG su disco (stesso nome del PDF, in uploads/thumbs/)."""
+    if not sheet.file_path:
+        return None
+
+    upload_dir = os.path.abspath(current_app.config["UPLOAD_FOLDER"])
+    stem = os.path.splitext(os.path.basename(sheet.file_path))[0]
+    return os.path.join(upload_dir, THUMBS_SUBDIR, f"{stem}.png")
+
+
+def _ensure_thumbnail(sheet: ExerciseSheet) -> str | None:
+    """Restituisce il percorso della preview, generandola (una sola volta) se manca."""
+    thumb_path = _thumbnail_path(sheet)
+    if thumb_path is None:
+        return None
+    if os.path.isfile(thumb_path):
+        return thumb_path
+
+    pdf_path = _get_sheet_pdf_path(sheet)
+    if pdf_path is None:
+        return None
+
+    os.makedirs(os.path.dirname(thumb_path), exist_ok=True)
+    tmp_path = f"{thumb_path}.{uuid.uuid4().hex}.tmp"  # scrittura atomica: niente file a metà
+    try:
+        with pymupdf.open(pdf_path) as doc:
+            if len(doc) == 0:
+                return None
+            pixmap = doc[0].get_pixmap(matrix=pymupdf.Matrix(1.5, 1.5), alpha=False)
+            pixmap.save(tmp_path, output="png")
+        os.replace(tmp_path, thumb_path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        return None
+
+    return thumb_path
 
 
 @sheets_bp.route("/sheets", methods=["GET"])
@@ -136,34 +178,26 @@ def get_sheet(sheet_id: int):
 
 
 @sheets_bp.route("/sheets/<int:sheet_id>/preview", methods=["GET"])
-@limiter.limit("30 per minute")
+@limiter.limit("300 per minute")  # il catalogo carica fino a 60 miniature per pagina; il costo ora è solo una lettura da disco
 def preview_sheet(sheet_id: int):
     sheet = db.session.get(ExerciseSheet, sheet_id)
 
     if sheet is None: return jsonify({"error": "Scheda non trovata"}), 404
 
-    pdf_path = _get_sheet_pdf_path(sheet)
-    if pdf_path is None:
+    if _get_sheet_pdf_path(sheet) is None:
         return jsonify({"error": "File PDF non disponibile"}), 404
 
-    try:
-        with pymupdf.open(pdf_path) as doc:
-            if len(doc) == 0:
-                raise ValueError("Il PDF non ha pagine") # questo controllo diventa superfluo nel momento in cui uso validator in uplaod_pdf
-            first_page=doc[0]
-            upscale = pymupdf.Matrix(1.5, 1.5)
-            pixmap = first_page.get_pixmap(matrix=upscale, alpha=False)
-            png_data: bytes = pixmap.tobytes("png")
-    except Exception:
+    thumb_path = _ensure_thumbnail(sheet)
+    if thumb_path is None:
         return jsonify({"error": "Impossibile generare l'anteprima"}), 500
 
     response = send_file(
-        io.BytesIO(png_data),
+        thumb_path,
         mimetype="image/png",
         as_attachment=False,
-        download_name=f"preview_{sheet.id}.png",
+        conditional=True,  # supporta ETag/If-Modified-Since -> 304 senza rinviare l'immagine
     )
-    response.headers["Cache-Control"] = "public, max-age=3600" #posso riaprire un'anteprima senza rifare la richiesta get perché è rimasta in cache
+    response.headers["Cache-Control"] = "public, max-age=86400"  # il PDF di una scheda non cambia mai
     return response
 
 
@@ -297,6 +331,8 @@ def upload_sheets():
             os.remove(full_path)
         return jsonify({"error": "Errore durante il salvataggio della scheda nel database"}), 500
 
+    _ensure_thumbnail(new_sheet)  # best effort: se fallisce verrà rigenerata alla prima richiesta di preview
+
     return jsonify(sheet_schema.dump(new_sheet)), 201
 
 
@@ -313,6 +349,7 @@ def delete_sheet(sheet_id:int):
 
     main_pdf_path = _get_sheet_pdf_path(sheet)
     solution_pdf_path = _resolve_upload_file_path(sheet.solution_file_path)
+    thumb_path = _thumbnail_path(sheet)
 
     try:
         current_user.sheets_count = max(0, (current_user.sheets_count or 0) - 1)
@@ -322,6 +359,12 @@ def delete_sheet(sheet_id:int):
     except SQLAlchemyError:
         db.session.rollback()
         return jsonify({"error": "Errore durante l'eliminazione della scheda"}), 500
+
+    if thumb_path and os.path.isfile(thumb_path):
+        try:
+            os.remove(thumb_path)
+        except OSError:
+            pass
 
     for path in (main_pdf_path, solution_pdf_path):
         if path and os.path.exists(path):
