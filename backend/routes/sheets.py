@@ -1,13 +1,13 @@
 from flask import Blueprint, request, jsonify, current_app, send_file
 from flask_login import login_required, current_user
 from backend.extensions import db, limiter
-from backend.models import User, ExerciseSheet, SheetDownload
+from backend.models import ExerciseSheet, SheetComment, SheetDownload
 from backend.schemas import sheets_schema, sheet_schema
 from backend.validator import validate_pdf
 from sqlalchemy import case, func, or_ 
 from sqlalchemy.exc import SQLAlchemyError
 import os, pymupdf, uuid
-from backend.reputation import recalculate_user_reputation
+from backend.reputation import recalculate_user_reputation, recalculate_users
 
 sheets_bp = Blueprint("sheets", __name__, url_prefix="/api")
 
@@ -178,7 +178,7 @@ def get_sheet(sheet_id: int):
 
 
 @sheets_bp.route("/sheets/<int:sheet_id>/preview", methods=["GET"])
-@limiter.limit("300 per minute")  # il catalogo carica fino a 60 miniature per pagina; il costo ora è solo una lettura da disco
+@limiter.limit("300 per minute")  # il catalogo carica fino a 60 miniature per pagina;
 def preview_sheet(sheet_id: int):
     sheet = db.session.get(ExerciseSheet, sheet_id)
 
@@ -322,7 +322,6 @@ def upload_sheets():
 
     try:
         db.session.add(new_sheet)
-        current_user.sheets_count = (current_user.sheets_count or 0) + 1
         recalculate_user_reputation(current_user)
         db.session.commit()
     except SQLAlchemyError:
@@ -351,10 +350,19 @@ def delete_sheet(sheet_id:int):
     solution_pdf_path = _resolve_upload_file_path(sheet.solution_file_path)
     thumb_path = _thumbnail_path(sheet)
 
+    # chi ha commentato questa scheda perde quei commenti (cascade): va ricalcolato anche lui
+    commenter_ids = set(
+        db.session.execute(
+            db.select(SheetComment.user_id).where(SheetComment.sheet_id == sheet.id).distinct()
+        ).scalars()
+    )
+    commenter_ids.discard(current_user.id)
+
     try:
-        current_user.sheets_count = max(0, (current_user.sheets_count or 0) - 1)
         db.session.delete(sheet)
+        db.session.flush()
         recalculate_user_reputation(current_user)
+        recalculate_users(commenter_ids)
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -399,6 +407,7 @@ def update_sheet_metadata(sheet_id: int):
     }
 
     updated = False
+    reset_ratings = False
 
     for field, max_len in required_str_fields.items():
         if field in data:
@@ -450,6 +459,8 @@ def update_sheet_metadata(sheet_id: int):
             return jsonify({
                 "error": "Impossibile impostare has_solutions a False finché è presente un file soluzioni separato"
             }), 400
+        # se la scheda perde le soluzioni, i voti ricevuti non hanno più senso
+        reset_ratings = sheet.has_solutions and not data["has_solutions"]
         sheet.has_solutions = data["has_solutions"]
         updated = True
 
@@ -457,6 +468,12 @@ def update_sheet_metadata(sheet_id: int):
         return jsonify({"error": "Nessun campo valido da aggiornare"}), 400
 
     try:
+        if reset_ratings:
+            sheet.ratings.clear()  # delete-orphan elimina i voti dal DB
+            sheet.solution_rating_avg = None
+            sheet.solution_ratings_count = 0
+            db.session.flush()
+            recalculate_user_reputation(sheet.user)
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()

@@ -1,7 +1,8 @@
 from flask import Blueprint, request, jsonify, current_app
 from flask_login import login_user, logout_user, login_required, current_user
 from backend.extensions import db, limiter, cache
-from backend.models import User, SheetDownload
+from backend.models import User, SheetDownload, ExerciseSheet, SheetComment, SolutionRating
+from backend.reputation import recalculate_sheet_rating, recalculate_users
 from backend.schemas import user_schema, sheet_schema
 from sqlalchemy.exc import SQLAlchemyError
 import os
@@ -152,10 +153,34 @@ def delete_user():
         if sheet.solution_file_path:
             files_to_remove.append(os.path.join(upload_folder, sheet.solution_file_path))
 
-    user_to_delete = db.session.get(User, current_user.id)
+    user_id = current_user.id
+    user_to_delete = db.session.get(User, user_id)
+
+    # schede di altri che l'utente aveva votato: i suoi voti spariscono, quindi media e reputazione degli autori cambiano
+    rated_sheets = db.session.execute(
+        db.select(ExerciseSheet)
+        .join(SolutionRating, SolutionRating.sheet_id == ExerciseSheet.id)
+        .where(SolutionRating.user_id == user_id, ExerciseSheet.user_id != user_id)
+    ).scalars().all()
+
+    # utenti che avevano commentato le schede dell'utente: quei commenti spariscono con le schede
+    commenter_ids = set(
+        db.session.execute(
+            db.select(SheetComment.user_id)
+            .join(ExerciseSheet, ExerciseSheet.id == SheetComment.sheet_id)
+            .where(ExerciseSheet.user_id == user_id)
+            .distinct()
+        ).scalars()
+    )
+
+    affected_user_ids = ({s.user_id for s in rated_sheets} | commenter_ids) - {user_id}
 
     try:
         db.session.delete(user_to_delete)
+        db.session.flush()
+        for sheet in rated_sheets:
+            recalculate_sheet_rating(sheet)
+        recalculate_users(affected_user_ids)
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()

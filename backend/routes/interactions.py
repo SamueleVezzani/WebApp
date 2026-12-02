@@ -1,10 +1,9 @@
 from flask import Blueprint, jsonify, request
 from flask_login import current_user, login_required
-from sqlalchemy import func
 from sqlalchemy.exc import SQLAlchemyError
 from backend.extensions import db, limiter
 from backend.models import ExerciseSheet, SheetComment, SolutionRating
-from backend.reputation import recalculate_user_reputation
+from backend.reputation import recalculate_sheet_rating, recalculate_user_reputation
 
 interactions_bp = Blueprint("interactions", __name__, url_prefix="/api")
 
@@ -76,7 +75,6 @@ def create_sheet_comment(sheet_id: int):
 
     try:
         db.session.add(comment)
-        current_user.comments_count = (current_user.comments_count or 0) + 1
         recalculate_user_reputation(current_user)
         db.session.commit()
     except SQLAlchemyError:
@@ -99,7 +97,6 @@ def delete_comment(comment_id: int):
 
     try:
         db.session.delete(comment)
-        current_user.comments_count = max(0, (current_user.comments_count or 0) - 1)
         recalculate_user_reputation(current_user)
         db.session.commit()
     except SQLAlchemyError:
@@ -179,13 +176,7 @@ def set_sheet_rating(sheet_id: int):
 
     try:
         db.session.flush()
-        avg_val, total_votes = (
-            db.session.query(func.avg(SolutionRating.rating), func.count(SolutionRating.id))
-            .filter(SolutionRating.sheet_id == sheet_id)
-            .one()
-        )
-        sheet.solution_rating_avg = round(float(avg_val), 2) if avg_val is not None else None
-        sheet.solution_ratings_count = total_votes
+        recalculate_sheet_rating(sheet)
         recalculate_user_reputation(sheet.user)
         db.session.commit()
 
