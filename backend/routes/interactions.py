@@ -47,7 +47,10 @@ def create_sheet_comment(sheet_id: int):
     if sheet is None:
         return jsonify({"error": "Scheda non trovata"}), 404
 
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Corpo della richiesta non valido (atteso JSON)"}), 400
+
     body = data.get("body")
     exercise_ref_raw = data.get("exercise_reference")
 
@@ -150,7 +153,10 @@ def set_sheet_rating(sheet_id: int):
     if not sheet.has_solutions:
         return jsonify({"error": "Non è possibile valutare una scheda priva di soluzioni"}), 400
 
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Corpo della richiesta non valido (atteso JSON)"}), 400
+
     rating_val = data.get("rating")
 
     if isinstance(rating_val, bool) or not isinstance(rating_val, int) or not (1 <= rating_val <= 5):

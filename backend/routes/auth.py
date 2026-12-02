@@ -3,6 +3,7 @@ from flask_login import login_user, logout_user, login_required, current_user
 from backend.extensions import db, limiter, cache
 from backend.models import User, SheetDownload, ExerciseSheet, SheetComment, SolutionRating
 from backend.reputation import recalculate_sheet_rating, recalculate_users
+from backend.constants import ALLOWED_AREAS, AREAS_ERROR, MAX_BIO_LENGTH
 from backend.schemas import user_schema, sheet_schema
 from sqlalchemy.exc import SQLAlchemyError
 import os
@@ -29,8 +30,11 @@ def register():
     if len(password) < 8:
         return jsonify({"error": "la password deve essere lunga almeno 8 caratteri"}), 400
 
-    if bio and len(bio)>300:
-        return jsonify({"error":"la bio è troppo lunga"}), 400
+    if area not in ALLOWED_AREAS:
+        return jsonify({"error": AREAS_ERROR}), 400
+
+    if bio and len(bio) > MAX_BIO_LENGTH:
+        return jsonify({"error": f"La bio non può superare i {MAX_BIO_LENGTH} caratteri"}), 400
 
     existing_user_username = User.query.filter_by(username=username).first()
     existing_user_email = User.query.filter_by(email=email).first()
@@ -116,8 +120,8 @@ def update_profile():
             current_user.bio = None
         elif isinstance(data["bio"], str):
             bio_clean = data["bio"].strip()
-            if len(bio_clean) > 300:
-                return jsonify({"error": "La bio non può superare i 300 caratteri"}), 400
+            if len(bio_clean) > MAX_BIO_LENGTH:
+                return jsonify({"error": f"La bio non può superare i {MAX_BIO_LENGTH} caratteri"}), 400
             current_user.bio = bio_clean or None
         else:
             return jsonify({"error": "Il campo 'bio' deve essere una stringa o null"}), 400
@@ -128,6 +132,8 @@ def update_profile():
         area_clean = data["area"].strip()
         if not area_clean:
             return jsonify({"error": "Il campo 'area' non può essere vuoto"}), 400
+        if area_clean not in ALLOWED_AREAS:
+            return jsonify({"error": AREAS_ERROR}), 400
         current_user.area = area_clean
 
     try:
@@ -156,14 +162,14 @@ def delete_user():
     user_id = current_user.id
     user_to_delete = db.session.get(User, user_id)
 
-    # schede di altri che l'utente aveva votato: i suoi voti spariscono, quindi media e reputazione degli autori cambiano
+    # Schede di altri che l'utente aveva votato: i suoi voti spariscono, quindi media e reputazione degli autori cambiano
     rated_sheets = db.session.execute(
         db.select(ExerciseSheet)
         .join(SolutionRating, SolutionRating.sheet_id == ExerciseSheet.id)
         .where(SolutionRating.user_id == user_id, ExerciseSheet.user_id != user_id)
     ).scalars().all()
 
-    # utenti che avevano commentato le schede dell'utente: quei commenti spariscono con le schede
+    # Utenti che avevano commentato le schede dell'utente: quei commenti spariscono con le schede
     commenter_ids = set(
         db.session.execute(
             db.select(SheetComment.user_id)

@@ -8,6 +8,18 @@ from sqlalchemy import case, func, or_
 from sqlalchemy.exc import SQLAlchemyError
 import os, pymupdf, uuid
 from backend.reputation import recalculate_user_reputation, recalculate_users
+from backend.constants import (
+    ALLOWED_AREAS,
+    ALLOWED_CATEGORIES,
+    ALLOWED_DIFFICULTIES,
+    AREAS_ERROR,
+    CATEGORIES_ERROR,
+    DIFFICULTIES_ERROR,
+    MAX_DESCRIPTION_LENGTH,
+    MAX_KEYWORDS_LENGTH,
+    MAX_SUBJECT_LENGTH,
+    MAX_TITLE_LENGTH,
+)
 
 sheets_bp = Blueprint("sheets", __name__, url_prefix="/api")
 
@@ -57,7 +69,7 @@ THUMBS_SUBDIR = "thumbs"
 
 
 def _thumbnail_path(sheet: ExerciseSheet) -> str | None:
-    """Percorso della preview PNG su disco (stesso nome del PDF, in uploads/thumbs/)."""
+    """Percorso della miniatura PNG su disco (stesso nome del PDF, in uploads/thumbs/)."""
     if not sheet.file_path:
         return None
 
@@ -67,7 +79,7 @@ def _thumbnail_path(sheet: ExerciseSheet) -> str | None:
 
 
 def _ensure_thumbnail(sheet: ExerciseSheet) -> str | None:
-    """Restituisce il percorso della preview, generandola (una sola volta) se manca."""
+    """Restituisce il percorso della miniatura, generandola (una sola volta) se manca."""
     thumb_path = _thumbnail_path(sheet)
     if thumb_path is None:
         return None
@@ -178,7 +190,7 @@ def get_sheet(sheet_id: int):
 
 
 @sheets_bp.route("/sheets/<int:sheet_id>/preview", methods=["GET"])
-@limiter.limit("300 per minute")  # il catalogo carica fino a 60 miniature per pagina;
+@limiter.limit("300 per minute")  # il catalogo carica fino a 60 miniature per pagina; il costo ora è solo una lettura da disco
 def preview_sheet(sheet_id: int):
     sheet = db.session.get(ExerciseSheet, sheet_id)
 
@@ -232,8 +244,6 @@ def download_sheet(sheet_id:int):
     )
 
 
-ALLOWED_DIFFICULTIES = {"base", "medio", "esame"}
-
 @sheets_bp.route("/sheets/upload", methods=["POST"])
 @login_required
 @limiter.limit("10 per minute")
@@ -268,12 +278,27 @@ def upload_sheets():
             "error": "Campi obbligatori mancanti o non validi"
         }), 400
 
-    if len(description_raw) > 100:
-        return jsonify({"error": "La descrizione non può superare i 100 caratteri"}), 400
+    if len(title) > MAX_TITLE_LENGTH:
+        return jsonify({"error": f"Il titolo non può superare i {MAX_TITLE_LENGTH} caratteri"}), 400
+
+    if len(subject) > MAX_SUBJECT_LENGTH:
+        return jsonify({"error": f"La materia non può superare i {MAX_SUBJECT_LENGTH} caratteri"}), 400
+
+    if keywords and len(keywords) > MAX_KEYWORDS_LENGTH:
+        return jsonify({"error": f"Le parole chiave non possono superare i {MAX_KEYWORDS_LENGTH} caratteri"}), 400
+
+    if len(description_raw) > MAX_DESCRIPTION_LENGTH:
+        return jsonify({"error": f"La descrizione non può superare i {MAX_DESCRIPTION_LENGTH} caratteri"}), 400
     description = description_raw or None
 
+    if area not in ALLOWED_AREAS:
+        return jsonify({"error": AREAS_ERROR}), 400
+
+    if category not in ALLOWED_CATEGORIES:
+        return jsonify({"error": CATEGORIES_ERROR}), 400
+
     if difficulty not in ALLOWED_DIFFICULTIES:
-        return jsonify({"error": "Difficoltà non valida. Valori ammessi: base, medio, esame"}), 400
+        return jsonify({"error": DIFFICULTIES_ERROR}), 400
 
     try:
         pdf_info = validate_pdf(uploaded_file)
@@ -350,7 +375,7 @@ def delete_sheet(sheet_id:int):
     solution_pdf_path = _resolve_upload_file_path(sheet.solution_file_path)
     thumb_path = _thumbnail_path(sheet)
 
-    # chi ha commentato questa scheda perde quei commenti (cascade): va ricalcolato anche lui
+    # Chi ha commentato questa scheda perde quei commenti (cascade): va ricalcolato anche lui
     commenter_ids = set(
         db.session.execute(
             db.select(SheetComment.user_id).where(SheetComment.sheet_id == sheet.id).distinct()
@@ -399,11 +424,18 @@ def update_sheet_metadata(sheet_id: int):
         return jsonify({"error": "Corpo della richiesta non valido (atteso JSON)"}), 400
 
     required_str_fields = {
-        "title": 200,
-        "subject": None,
-        "area": None,
-        "category": None,
-        "difficulty": None,
+        "title": MAX_TITLE_LENGTH,
+        "subject": MAX_SUBJECT_LENGTH,
+        "area": None,        # validata con la whitelist
+        "category": None,    # validata con la whitelist
+        "difficulty": None,  # validata con la whitelist
+    }
+
+    # per i campi a valori chiusi: (insieme ammesso, messaggio d'errore)
+    choice_rules = {
+        "area": (ALLOWED_AREAS, AREAS_ERROR),
+        "category": (ALLOWED_CATEGORIES, CATEGORIES_ERROR),
+        "difficulty": (ALLOWED_DIFFICULTIES, DIFFICULTIES_ERROR),
     }
 
     updated = False
@@ -420,15 +452,18 @@ def update_sheet_metadata(sheet_id: int):
             
             if field == "difficulty":
                 clean_val = clean_val.lower()
-                if clean_val not in ALLOWED_DIFFICULTIES:
-                    return jsonify({"error": "Difficoltà non valida. Valori ammessi: base, medio, esame"}), 400
+
+            if field in choice_rules:
+                allowed_values, error_message = choice_rules[field]
+                if clean_val not in allowed_values:
+                    return jsonify({"error": error_message}), 400
 
             setattr(sheet, field, clean_val)
             updated = True
 
     optional_str_fields = {
-        "keywords": 255,
-        "description": 100,
+        "keywords": MAX_KEYWORDS_LENGTH,
+        "description": MAX_DESCRIPTION_LENGTH,
     }
 
     for field, max_len in optional_str_fields.items():
@@ -459,7 +494,7 @@ def update_sheet_metadata(sheet_id: int):
             return jsonify({
                 "error": "Impossibile impostare has_solutions a False finché è presente un file soluzioni separato"
             }), 400
-        # se la scheda perde le soluzioni, i voti ricevuti non hanno più senso
+        # Se la scheda perde le soluzioni, i voti ricevuti non hanno più senso
         reset_ratings = sheet.has_solutions and not data["has_solutions"]
         sheet.has_solutions = data["has_solutions"]
         updated = True
