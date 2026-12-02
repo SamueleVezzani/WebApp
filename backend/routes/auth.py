@@ -147,7 +147,19 @@ def update_profile():
 
 @auth_bp.route("/me", methods=["DELETE"])
 @login_required
+@limiter.limit("5 per minute")  # limita i tentativi di indovinare la password
 def delete_user():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Corpo della richiesta non valido (atteso JSON)"}), 400
+
+    password = data.get("password")
+    if not isinstance(password, str) or not password:
+        return jsonify({"error": "Inserisci la password per confermare l'eliminazione"}), 400
+
+    if not current_user.check_password(password):
+        return jsonify({"error": "Password non corretta"}), 403
+
     upload_folder = current_app.config["UPLOAD_FOLDER"]
     files_to_remove = []
 

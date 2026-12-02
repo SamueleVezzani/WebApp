@@ -1490,6 +1490,12 @@
             const [savingBio, setSavingBio] = useState(false);
             const [bioError, setBioError] = useState(null);
 
+            // Stati per l'eliminazione dell'account (richiede la password)
+            const [confirmingDelete, setConfirmingDelete] = useState(false);
+            const [deletePassword, setDeletePassword] = useState("");
+            const [deletingAccount, setDeletingAccount] = useState(false);
+            const [deleteError, setDeleteError] = useState(null);
+
             useEffect(() => {
                 setBioInput(user?.bio || "");
             }, [user]);
@@ -1546,21 +1552,28 @@
                 }
             }
 
-            async function handleDeleteAccount() {
-                const conferma = window.confirm(
-                    "Sei sicuro di voler eliminare definitivamente il tuo account e tutte le schede caricate?"
-                );
-                if (!conferma) {
-                    return;
-                }
+            function cancelDeleteAccount() {
+                setConfirmingDelete(false);
+                setDeletePassword("");
+                setDeleteError(null);
+            }
+
+            async function handleDeleteAccount(event) {
+                event.preventDefault();
+                setDeleteError(null);
+                setDeletingAccount(true);
 
                 try {
-                    await apiFetch("/api/me", { method: "DELETE" });
+                    await apiFetch("/api/me", {
+                        method: "DELETE",
+                        body: JSON.stringify({ password: deletePassword }),
+                    });
                     if (onAccountDeleted) {
                         onAccountDeleted();
                     }
                 } catch (err) {
-                    alert("Errore durante l'eliminazione dell'account: " + err.message);
+                    setDeleteError(err.message);
+                    setDeletingAccount(false);
                 }
             }
 
@@ -1713,12 +1726,54 @@
                                     </li>
                                 </ul>
                                 <hr className="my-3" />
-                                <button
-                                    type="button"
-                                    className="btn btn-outline-danger btn-sm w-100"
-                                    onClick={handleDeleteAccount}
-                                >Elimina account
-                                </button>
+                                {!confirmingDelete ? (
+                                    <button
+                                        type="button"
+                                        className="btn btn-outline-danger btn-sm w-100"
+                                        onClick={() => setConfirmingDelete(true)}
+                                    >Elimina account
+                                    </button>
+                                ) : (
+                                    <form onSubmit={handleDeleteAccount} className="text-start">
+                                        <p className="small text-danger mb-2">
+                                            Questa azione è definitiva: verranno eliminati il tuo account,
+                                            le schede che hai caricato, i tuoi commenti e le tue valutazioni.
+                                        </p>
+                                        {deleteError && (
+                                            <div className="alert alert-danger py-1 small">{deleteError}</div>
+                                        )}
+                                        <label className="form-label small mb-1" htmlFor="deletePassword">
+                                            Inserisci la password per confermare
+                                        </label>
+                                        <input
+                                            id="deletePassword"
+                                            type="password"
+                                            className="form-control form-control-sm mb-2"
+                                            autoComplete="current-password"
+                                            value={deletePassword}
+                                            onChange={(e) => setDeletePassword(e.target.value)}
+                                            disabled={deletingAccount}
+                                            autoFocus
+                                            required
+                                        />
+                                        <div className="d-flex gap-2">
+                                            <button
+                                                type="button"
+                                                className="btn btn-light btn-sm border flex-fill"
+                                                onClick={cancelDeleteAccount}
+                                                disabled={deletingAccount}
+                                            >Annulla
+                                            </button>
+                                            <button
+                                                type="submit"
+                                                className="btn btn-danger btn-sm flex-fill"
+                                                disabled={deletingAccount || !deletePassword}
+                                            >
+                                                {deletingAccount ? "Elimino..." : "Elimina definitivamente"}
+                                            </button>
+                                        </div>
+                                    </form>
+                                )}
                             </div>
                         </div>
                     </div>
