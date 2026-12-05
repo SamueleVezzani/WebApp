@@ -31,9 +31,8 @@
 
         function DetailsRoute({ user }) {
             const { id } = useParams();
-            const navigate = useNavigate();
             if (!/^\d+$/.test(id)) return <Navigate to="/" replace />;
-            return <SheetDetails sheetId={Number(id)} loggedUser={user} onBack={() => navigate("/sheets")} />;
+            return <SheetDetails sheetId={Number(id)} loggedUser={user} />;
         }
 
         async function apiFetch(endpoint, options = {}) {
@@ -65,7 +64,6 @@
 
         // componente 0 Footer
         function Footer() {
-            const navigate = useNavigate();
             return (
                 <footer className="bg-dark text-light border-top py-4 mt-auto">
                     <div className="container d-flex flex-column flex-sm-row justify-content-between align-items-center gap-3 small">
@@ -88,8 +86,7 @@
         }
 
         // componente 1 SheetCard
-        function SheetCard({ sheet, onOpenSheet }) {
-            const apri = () => onOpenSheet(sheet.id);
+        function SheetCard({ sheet }) {
             return (
                 <div className="card h-100 shadow-sm">
                     <Link to={`/sheets/${sheet.id}`}>
@@ -106,8 +103,10 @@
                             {sheet.subject && <span className="badge bg-secondary">{sheet.subject}</span>}
                             {sheet.has_solutions && <span className="badge bg-success">Con soluzioni</span>}
                         </div>
-                        <h3 className="h6 card-title mb-2" style={{ cursor: "pointer" }} onClick={apri}>
-                            {sheet.title}
+                        <h3 className="h6 card-title mb-2">
+                            <Link to={`/sheets/${sheet.id}`} className="text-reset text-decoration-none">
+                                {sheet.title}
+                            </Link>
                         </h3>
                         <p className="card-text text-muted small flex-grow-1">
                             {sheet.description || "Nessuna descrizione disponibile."}
@@ -123,7 +122,6 @@
         // componente 2 Navbar
         function Navbar({ user, onLogout }) {
             let menuUtente;
-            const navigate = useNavigate();
             if (user) {
                 menuUtente = (
                     <>
@@ -158,8 +156,7 @@
         }
 
         // page 0 HomePage
-        function HomePage({ user, onOpenSheet }) {
-            const navigate = useNavigate();
+        function HomePage({ user }) {
             const [recentSheets, setRecentSheets] = useState([]);
             const [loading, setLoading] = useState(true);
 
@@ -208,7 +205,7 @@
                     <div className="row g-4">
                         {recentSheets.map((sheet) => (
                             <div key={sheet.id} className="col-md-4">
-                                <SheetCard sheet={sheet} onOpenSheet={onOpenSheet} />
+                                <SheetCard sheet={sheet} />
                             </div>
                         ))}
                     </div>
@@ -418,7 +415,7 @@
         }
 
         // page 2 Catalogue
-        function Catalogue({ onOpenSheet }) {
+        function Catalogue() {
             const [sheets, setSheets] = useState([]);
             const [loading, setLoading] = useState(true);
             const [error, setError] = useState(null);
@@ -512,7 +509,7 @@
                     <div className="row g-4">
                         {sheets.map((sheet) => (
                             <div key={sheet.id} className="col-md-6 col-lg-4">
-                                <SheetCard sheet={sheet} onOpenSheet={onOpenSheet} />
+                                <SheetCard sheet={sheet} />
                             </div>
                         ))}
                     </div>
@@ -626,7 +623,7 @@
         }
 
         // page 3 SheetDetails
-        function SheetDetails({ sheetId, loggedUser, onBack }) {
+        function SheetDetails({ sheetId, loggedUser }) {
             const [sheet, setSheet] = useState(null);
             const [loading, setLoading] = useState(true);
             const [error, setError] = useState(null);
@@ -755,8 +752,7 @@
             if (error) {
                 return (
                     <div>
-                        <button type="button" className="btn btn-outline-secondary btn-sm mb-3" onClick={onBack}>← Torna al catalogo
-                        </button>
+                        <Link to="/sheets" className="btn btn-outline-secondary btn-sm mb-3">← Torna al catalogo</Link>
                         <div className="alert alert-danger">{error}</div>
                     </div>
                 );
@@ -1028,8 +1024,7 @@
 
             return (
                 <div>
-                    <button type="button" className="btn btn-outline-secondary btn-sm mb-3" onClick={onBack}>← Torna al catalogo
-                    </button>
+                    <Link to="/sheets" className="btn btn-outline-secondary btn-sm mb-3">← Torna al catalogo</Link>
                     <div className="row g-4">
                         <div className="col-md-5">
                             <div className="card shadow-sm">
@@ -1370,8 +1365,7 @@
         }
 
         // page 5 ProfilePage
-        function ProfilePage({ user, onAccountDeleted, onUserUpdate, onOpenSheet }) {
-            const navigate = useNavigate();
+        function ProfilePage({ user, onAccountDeleted, onUserUpdate }) {
             const [mySheets, setMySheets] = useState([]);
             const [loading, setLoading] = useState(true);
             const [error, setError] = useState(null);
@@ -1719,8 +1713,8 @@
                     <Navbar user={user} onLogout={handleLogout} />
                     <main className="container pb-5" style={{ minHeight: "60vh" }}>
                         <Routes>
-                            <Route path="/" element={<HomePage user={user} onOpenSheet={openSheet} />} />
-                            <Route path="/sheets" element={<Catalogue onOpenSheet={openSheet} />} />
+                            <Route path="/" element={<HomePage user={user} />} />
+                            <Route path="/sheets" element={<Catalogue />} />
                             <Route path="/sheets/:id" element={<DetailsRoute user={user} />} />
                             <Route path="/login" element={authPage("login", true)} />
                             <Route path="/register" element={authPage("register", true)} />
@@ -1735,7 +1729,6 @@
                                 <ProfilePage
                                     user={user}
                                     onUserUpdate={setUser}
-                                    onOpenSheet={openSheet}
                                     onAccountDeleted={() => {
                                         setUser(null);
                                         navigate("/");
