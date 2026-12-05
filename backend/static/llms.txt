@@ -1,0 +1,9 @@
+# ExerciseSheets
+
+> Piattaforma collaborativa per studenti dove trovare, condividere e valutare schede di esercizi e simulazioni d'esame in PDF.
+
+## Pagine principali
+- [Home](/): Panoramica della piattaforma e ultime schede caricate.
+- [Catalogo](/sheets): Ricerca e filtro delle schede per area di studio, materia e difficoltà.
+- [Accedi](/login): Accesso per caricare PDF, commentare e valutare le soluzioni.
+- [Registrazione](/register): Creazione di un nuovo account studente.

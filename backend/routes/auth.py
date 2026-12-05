@@ -97,8 +97,9 @@ def logout():
 
 
 @auth_bp.route("/me", methods=["GET"])
-@login_required
 def me():
+    if not current_user.is_authenticated:
+        return jsonify({"user": None}), 200
     return jsonify({"user": user_schema.dump(current_user)}), 200
 
 

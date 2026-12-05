@@ -1,0 +1,28 @@
+{
+    "specVersion": "1.0",
+    "entries": [
+        {
+            "identifier": "urn:air:exercisesheets:catalog:sheets-catalog",
+            "displayName": "Catalogo Schede ExerciseSheets",
+            "description": "Elenco e ricerca delle schede di esercizi e simulazioni d'esame pubblicate, filtrabili per area, materia e difficoltà.",
+            "url": "http://127.0.0.1:5000/api/sheets",
+            "type": "application/ai-registry+json",
+            "representativeQueries": [
+                "Cerca schede di esercizi di Analisi 2",
+                "Trova simulazioni d'esame con soluzioni in PDF",
+                "Elenca le ultime schede pubblicate per area di studio"
+            ]
+        },
+        {
+            "identifier": "urn:air:exercisesheets:catalog:sheet-detail",
+            "displayName": "Dettaglio Scheda ExerciseSheets",
+            "description": "Dettagli, commenti e valutazioni di una singola scheda di esercizi.",
+            "url": "http://127.0.0.1:5000/api/sheets",
+            "type": "application/ai-registry+json",
+            "representativeQueries": [
+                "Mostra i dettagli e i commenti di una scheda di esercizi",
+                "Verifica il punteggio medio e la difficoltà di una scheda"
+            ]
+        }
+    ]
+}

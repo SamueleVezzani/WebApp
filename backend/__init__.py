@@ -46,6 +46,19 @@ def create_app():
 
     frontend_dir = os.path.abspath(os.path.join(app.root_path, "..", "frontend"))
 
+    @app.route("/robots.txt")
+    def robots_txt():
+        return send_from_directory(app.static_folder, "robots.txt", mimetype="text/plain")
+
+    @app.route("/llms.txt")
+    def llms_txt():
+        return send_from_directory(app.static_folder, "llms.txt", mimetype="text/plain; charset=utf-8")
+
+    @app.route("/ai-catalog.json")
+    @app.route("/.well-known/ai-catalog.json")
+    def ai_catalog_json():
+        return send_from_directory(app.static_folder, "ai-catalog.json", mimetype="application/json")
+
     @app.route("/", defaults={"path": ""})
     
     @app.route("/<path:path>")
