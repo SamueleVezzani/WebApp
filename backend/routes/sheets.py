@@ -69,7 +69,7 @@ THUMBS_SUBDIR = "thumbs"
 
 
 def _thumbnail_path(sheet: ExerciseSheet) -> str | None:
-    """Percorso della miniatura PNG su disco (stesso nome del PDF, in uploads/thumbs/)."""
+    """Percorso della preview PNG su disco (stesso nome del PDF, in uploads/thumbs/)."""
     if not sheet.file_path:
         return None
 
@@ -79,7 +79,7 @@ def _thumbnail_path(sheet: ExerciseSheet) -> str | None:
 
 
 def _ensure_thumbnail(sheet: ExerciseSheet) -> str | None:
-    """Restituisce il percorso della miniatura, generandola (una sola volta) se manca."""
+    """Restituisce il percorso della preview, generandola (una sola volta) se manca."""
     thumb_path = _thumbnail_path(sheet)
     if thumb_path is None:
         return None
@@ -186,7 +186,9 @@ def get_sheet(sheet_id: int):
     if sheet is None:
         return jsonify({"error": "Scheda non trovata"}), 404
 
-    return jsonify(sheet_schema.dump(sheet)), 200
+    data = sheet_schema.dump(sheet)
+    data["has_solution_file"] = sheet.solution_file_path is not None
+    return jsonify(data), 200
 
 
 @sheets_bp.route("/sheets/<int:sheet_id>/preview", methods=["GET"])
@@ -242,6 +244,43 @@ def download_sheet(sheet_id:int):
         as_attachment=True,
         download_name=filename,
     )
+
+
+@sheets_bp.route("/sheets/<int:sheet_id>/solutions/download", methods=["GET"])
+@limiter.limit("30 per minute")
+@login_required
+def download_solutions(sheet_id: int):
+    sheet = db.session.get(ExerciseSheet, sheet_id)
+    if sheet is None:
+        return jsonify({"error": "Scheda non trovata"}), 404
+
+    pdf_path = _resolve_upload_file_path(sheet.solution_file_path)
+    if pdf_path is None:
+        return jsonify({"error": "File delle soluzioni non disponibile"}), 404
+
+    return send_file(
+        pdf_path,
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=f"soluzioni_scheda_{sheet.id}.pdf",
+    )
+
+
+def _hash_already_used(file_hash: str) -> bool:
+    """True se il PDF è già presente, come traccia o come file di soluzioni."""
+    stmt = db.select(ExerciseSheet.id).where(
+        or_(ExerciseSheet.file_hash == file_hash, ExerciseSheet.solution_file_hash == file_hash)
+    )
+    return db.session.execute(stmt.limit(1)).first() is not None
+
+
+def _remove_files(paths) -> None:
+    for path in paths:
+        if os.path.exists(path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
 
 
 @sheets_bp.route("/sheets/upload", methods=["POST"])
@@ -300,30 +339,52 @@ def upload_sheets():
     if difficulty not in ALLOWED_DIFFICULTIES:
         return jsonify({"error": DIFFICULTIES_ERROR}), 400
 
+    # secondo PDF facoltativo con le soluzioni
+    solution_file = request.files.get("solution_file")
+    if solution_file is not None and not solution_file.filename:
+        solution_file = None
+
+    if solution_file is not None:
+        if not has_solutions:
+            return jsonify({"error": "Per allegare un file di soluzioni indica che la scheda le contiene"}), 400
+        if not solution_file.filename.lower().endswith(".pdf"):
+            return jsonify({"error": "Il file delle soluzioni deve avere estensione .pdf"}), 400
+
     try:
         pdf_info = validate_pdf(uploaded_file)
+        solution_info = validate_pdf(solution_file) if solution_file is not None else None
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
 
-    existing_sheet = db.session.execute(
-        db.select(ExerciseSheet).where(ExerciseSheet.file_hash == pdf_info["file_hash"])).scalar_one_or_none()
-    
-    if existing_sheet is not None:
+    if solution_info and solution_info["file_hash"] == pdf_info["file_hash"]:
+        return jsonify({"error": "Il file delle soluzioni è identico a quello delle tracce"}), 400
+
+    if _hash_already_used(pdf_info["file_hash"]):
         return jsonify({"error": "Questo file PDF è già stato caricato"}), 409
 
-    uploaded_file.stream.seek(0)
-    pdf_bytes = uploaded_file.read()
+    if solution_info and _hash_already_used(solution_info["file_hash"]):
+        return jsonify({"error": "Il file delle soluzioni è già stato caricato"}), 409
 
     upload_dir = os.path.abspath(current_app.config["UPLOAD_FOLDER"])
     os.makedirs(upload_dir, exist_ok=True)
 
-    stored_filename = f"{uuid.uuid4().hex}.pdf"
-    full_path = os.path.join(upload_dir, stored_filename)
+    saved_paths = []
+
+    def save_pdf(storage) -> str:
+        storage.stream.seek(0)
+        content = storage.read()
+        filename = f"{uuid.uuid4().hex}.pdf"
+        path = os.path.join(upload_dir, filename)
+        saved_paths.append(path)
+        with open(path, "wb") as f:
+            f.write(content)
+        return filename
 
     try:
-        with open(full_path, "wb") as f:
-            f.write(pdf_bytes)
+        stored_filename = save_pdf(uploaded_file)
+        solution_filename = save_pdf(solution_file) if solution_file is not None else None
     except OSError:
+        _remove_files(saved_paths)
         return jsonify({"error": "Errore nel salvataggio del file su disco"}), 500
 
     new_sheet = ExerciseSheet(
@@ -340,8 +401,8 @@ def upload_sheets():
         pages_count=pdf_info["pages_count"],
         is_scanned=is_scanned,
         has_solutions=has_solutions,
-        solution_file_path=None,
-        solution_file_hash=None,
+        solution_file_path=solution_filename,
+        solution_file_hash=solution_info["file_hash"] if solution_info else None,
         downloads_count=0,
     )
 
@@ -351,8 +412,7 @@ def upload_sheets():
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
-        if os.path.exists(full_path):
-            os.remove(full_path)
+        _remove_files(saved_paths)
         return jsonify({"error": "Errore durante il salvataggio della scheda nel database"}), 500
 
     _ensure_thumbnail(new_sheet)  # best effort: se fallisce verrà rigenerata alla prima richiesta di preview
