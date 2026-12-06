@@ -1,4 +1,8 @@
-function DetailsRoute({ user }) {
+import { useState, useEffect } from "react";
+import { Link, Navigate, useParams } from "react-router";
+import { apiFetch } from "../utils";
+
+export default function DetailsRoute({ user }) {
     const { id } = useParams();
     if (!/^\d+$/.test(id)) return <Navigate to="/" replace />;
     return <SheetDetails sheetId={Number(id)} loggedUser={user} />;

@@ -1,5 +1,8 @@
+import { useState, useEffect } from "react";
+import { AREE, apiFetch } from "../utils";
+
 // page 1 AuthPage
-function AuthPage({ initialMode = "login", onSwitchMode, onSuccess }) {
+export default function AuthPage({ initialMode = "login", onSwitchMode, onSuccess }) {
 
     const [isLogin, setIsLogin] = useState(initialMode !== "register");
     const [form, setForm] = useState({ username: "", email: "", password: "", area: "" });

@@ -1,12 +1,14 @@
+import { Link } from "react-router";
+
 // componente 1 SheetCard
-function SheetCard({ sheet }) {
+export default function SheetCard({ sheet }) {
     return (
         <div className="card h-100 shadow-sm">
             <Link to={`/sheets/${sheet.id}`}>
                 <img
                     src={`/api/sheets/${sheet.id}/preview`}
                     alt={sheet.title}
-                    className="card-img-top border-bottom"
+                    className="card-img-top border-bottom w-100"
                     style={{ height: "200px", objectFit: "cover" }}
                 />
             </Link>

@@ -44,7 +44,7 @@ def create_app():
     app.register_blueprint(sheets_bp)
     app.register_blueprint(interactions_bp)
 
-    frontend_dir = os.path.abspath(os.path.join(app.root_path, "..", "frontend"))
+    #frontend_dir = os.path.abspath(os.path.join(app.root_path, "..", "frontend"))
 
     @app.route("/robots.txt")
     def robots_txt():
@@ -59,13 +59,14 @@ def create_app():
     def ai_catalog_json():
         return send_from_directory(app.static_folder, "ai-catalog.json", mimetype="application/json")
 
+    DIST = os.path.join(app.static_folder, "dist")
+
     @app.route("/", defaults={"path": ""})
-    
     @app.route("/<path:path>")
-    def serve_frontend(path):
-        if path.startswith("api/"):
-            return {"error": "Endpoint API non trovato"}, 404
-        return send_from_directory(frontend_dir, "index.html")
+    def frontend(path):
+        if path.startswith("api/") or path.startswith("static/"):
+            return ("Not found", 404)
+        return send_from_directory(DIST, "index.html")
 
     @login_manager.user_loader
     def load_user(user_id):

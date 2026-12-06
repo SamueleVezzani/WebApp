@@ -1,5 +1,8 @@
+import { useState } from "react";
+import { AREE, apiFetch } from "../utils";
+
 // page 4 UploadPage
-function UploadPage({ user, onCancel, onSuccess }) {
+export default function UploadPage({ user, onCancel, onSuccess }) {
     let areaIniziale = "";
     if (user && user.area) {
         areaIniziale = user.area;

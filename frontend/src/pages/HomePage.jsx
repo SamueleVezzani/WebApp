@@ -1,5 +1,10 @@
+import { useState, useEffect } from "react";
+import { Link } from "react-router";
+import { apiFetch } from "../utils";
+import SheetCard from "../components/SheetCard";
+
 // page 0 HomePage
-function HomePage({ user }) {
+export default function HomePage({ user }) {
     const [recentSheets, setRecentSheets] = useState([]);
     const [loading, setLoading] = useState(true);
 
@@ -34,8 +39,25 @@ function HomePage({ user }) {
 
     let sezioneRecenti;
     if (loading) {
+        //aggiunta placeholder per migliorare performance del caricamento per via dei troppi cambi di layout 
         sezioneRecenti = (
-            <div className="text-center py-4 text-muted">Caricamento ultime schede...</div>
+            <div className="row g-4">
+                {[0, 1, 2].map((idx) => (
+                    <div key={idx} className="col-md-4">
+                        <div className="card h-100 shadow-sm placeholder-glow">
+                            <div
+                                className="bg-secondary-subtle border-bottom"
+                                style={{ height: "200px" }}
+                            />
+                            <div className="card-body">
+                                <span className="placeholder col-4 mb-2 d-block" />
+                                <span className="placeholder col-8 mb-2 d-block" />
+                                <span className="placeholder col-12 d-block" />
+                            </div>
+                        </div>
+                    </div>
+                ))}
+            </div>
         );
     } else if (recentSheets.length === 0) {
         sezioneRecenti = (

@@ -1,15 +1,25 @@
-// App
-function App() {
+import { useState, useEffect } from "react";
+import { Routes, Route, Navigate, useNavigate } from "react-router";
+import { apiFetch } from "./utils";
+import Navbar from "./components/Navbar";
+import Footer from "./components/Footer";
+import HomePage from "./pages/HomePage";
+import Catalogue from "./pages/Catalogue";
+import DetailsRoute from "./pages/SheetDetails";
+import AuthPage from "./pages/AuthPage";
+import UploadPage from "./pages/UploadPage";
+import ProfilePage from "./pages/ProfilePage";
+
+export default function App() {
     const [user, setUser] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const [authLoading, setAuthLoading] = useState(true);
     const navigate = useNavigate();
-    const openSheet = (id) => navigate(`/sheets/${id}`);
 
     useEffect(() => {
         apiFetch("/api/me")
             .then((data) => setUser(data.user))
             .catch(() => setUser(null))
-            .finally(() => setLoading(false));
+            .finally(() => setAuthLoading(false));
     }, []);
 
     const handleLogout = async () => {
@@ -22,10 +32,6 @@ function App() {
             navigate("/");
         }
     };
-
-    if (loading) {
-        return <div className="container py-5 text-center">Caricamento...</div>;
-    }
 
     const authPage = (mode, isAuthUrl) => (
         <AuthPage
@@ -40,8 +46,10 @@ function App() {
         />
     );
 
-    // pagine riservate: senza utente mostra il login
     const protect = (element) => {
+        if (authLoading) {
+            return <div className="py-5 text-center text-muted">Verifica sessione...</div>;
+        }
         if (user) {
             return element;
         }
@@ -51,7 +59,7 @@ function App() {
     return (
         <div className="d-flex flex-column min-vh-100">
             <Navbar user={user} onLogout={handleLogout} />
-            <main className="container pb-5" style={{ minHeight: "60vh" }}>
+            <main className="container pb-5 flex-grow-1" style={{ minHeight: "60vh" }}>
                 <Routes>
                     <Route path="/" element={<HomePage user={user} />} />
                     <Route path="/sheets" element={<Catalogue />} />
@@ -62,7 +70,7 @@ function App() {
                         <UploadPage
                             user={user}
                             onCancel={() => navigate("/sheets")}
-                            onSuccess={(newId) => navigate(`/sheets/${newId}`)}
+                            onSuccess={(newId) => navigate(newId ? `/sheets/${newId}` : "/sheets")}
                         />
                     )} />
                     <Route path="/me/profile" element={protect(

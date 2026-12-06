@@ -1,5 +1,9 @@
+import { useState, useEffect } from "react";
+import { Link } from "react-router";
+import { apiFetch } from "../utils";
+
 // page 5 ProfilePage
-function ProfilePage({ user, onAccountDeleted, onUserUpdate }) {
+export default function ProfilePage({ user, onAccountDeleted, onUserUpdate }) {
     const [mySheets, setMySheets] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);

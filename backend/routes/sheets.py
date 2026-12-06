@@ -67,19 +67,22 @@ def _resolve_upload_file_path(relative_path: str | None) -> str | None:
 
 THUMBS_SUBDIR = "thumbs"
 
+THUMB_WIDTH = 560
+THUMB_QUALITY = 78
+
 
 def _thumbnail_path(sheet: ExerciseSheet) -> str | None:
-    """Percorso della preview PNG su disco (stesso nome del PDF, in uploads/thumbs/)."""
+    """Percorso della preview JPEG su disco (stesso nome del PDF, in uploads/thumbs/)."""
     if not sheet.file_path:
         return None
 
     upload_dir = os.path.abspath(current_app.config["UPLOAD_FOLDER"])
     stem = os.path.splitext(os.path.basename(sheet.file_path))[0]
-    return os.path.join(upload_dir, THUMBS_SUBDIR, f"{stem}.png")
+    return os.path.join(upload_dir, THUMBS_SUBDIR, f"{stem}.jpg")
 
 
 def _ensure_thumbnail(sheet: ExerciseSheet) -> str | None:
-    """Restituisce il percorso della preview, generandola (una sola volta) se manca."""
+    """Restituisce il percorso della preview JPEG, generandola (una sola volta) se manca."""
     thumb_path = _thumbnail_path(sheet)
     if thumb_path is None:
         return None
@@ -91,13 +94,16 @@ def _ensure_thumbnail(sheet: ExerciseSheet) -> str | None:
         return None
 
     os.makedirs(os.path.dirname(thumb_path), exist_ok=True)
-    tmp_path = f"{thumb_path}.{uuid.uuid4().hex}.tmp"  # scrittura atomica: niente file a metà
+    tmp_path = f"{thumb_path}.{uuid.uuid4().hex}.tmp"
     try:
         with pymupdf.open(pdf_path) as doc:
             if len(doc) == 0:
                 return None
-            pixmap = doc[0].get_pixmap(matrix=pymupdf.Matrix(1.5, 1.5), alpha=False)
-            pixmap.save(tmp_path, output="png")
+            page = doc[0]
+            page_width = max(float(page.rect.width), 1.0)
+            zoom = min(THUMB_WIDTH / page_width, 2.0)
+            pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+            pixmap.save(tmp_path, output="jpeg", jpg_quality=THUMB_QUALITY)
         os.replace(tmp_path, thumb_path)
     except Exception:
         if os.path.exists(tmp_path):
@@ -105,7 +111,6 @@ def _ensure_thumbnail(sheet: ExerciseSheet) -> str | None:
         return None
 
     return thumb_path
-
 
 @sheets_bp.route("/sheets", methods=["GET"])
 def list_sheets():
@@ -207,9 +212,9 @@ def preview_sheet(sheet_id: int):
 
     response = send_file(
         thumb_path,
-        mimetype="image/png",
+        mimetype="image/jpeg",
         as_attachment=False,
-        conditional=True,  # supporta ETag/If-Modified-Since -> 304 senza rinviare l'immagine
+        conditional=True,
     )
     response.headers["Cache-Control"] = "public, max-age=86400"  # il PDF di una scheda non cambia mai
     return response

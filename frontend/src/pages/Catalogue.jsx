@@ -1,5 +1,9 @@
+import { useState, useEffect } from "react";
+import { AREE, apiFetch } from "../utils";
+import SheetCard from "../components/SheetCard";
+
 // page 2 Catalogue
-function Catalogue() {
+export default function Catalogue() {
     const [sheets, setSheets] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);

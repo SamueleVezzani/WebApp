@@ -1,7 +1,7 @@
-const AREE = ["Ingegneria", "Informatica", "Matematica", "Fisica",
+export const AREE = ["Ingegneria", "Informatica", "Matematica", "Fisica",
     "Economia", "Medicina", "Giurisprudenza", "Altro"];
 
-async function apiFetch(endpoint, options = {}) {
+export async function apiFetch(endpoint, options = {}) {
     const isFormData = options.body instanceof FormData;
     const res = await fetch(endpoint, {
         ...options,
