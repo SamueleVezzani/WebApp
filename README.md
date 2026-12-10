@@ -171,7 +171,7 @@ Si dichiara che per la realizzazione del presente progetto software ci si è avv
 Artificiale Generativa:
 
 Claude (Anthropic): utilizzato per la redazione e la strutturazione della documentazione (README), per la generazione di dati di prova (PDF di esercizi di esempio, utenti e materiali fittizi in formato JSON) e come supporto per chiarimenti concettuali (ad esempio build, Docker Compose, variabili d'ambiente) e aiuto nella correzione di errori e bug.
-Gemini (Google): utilizzato come supporto per l'organizzazione del progetto (suddivisione in cartelle e moduli, separazione tra backend e frontend), per l'ottimizzazione dell'indicizzazione e delle performance (analisi Lighthouse, compressione delle anteprime e riduzione dei layout shift), per la stesura del foglio di stile (style.css) e per chiarimenti tecnici su singole porzioni di codice e sulla pulizia del repository.
+Gemini (Google): utilizzato come supporto per l'organizzazione del progetto (suddivisione in cartelle e moduli, separazione tra backend e frontend), per l'ottimizzazione dell'indicizzazione e delle performance (analisi Lighthouse, compressione delle anteprime e riduzione dei layout shift), per la stesura del foglio di stile (style.css) e per chiarimenti tecnici su singole porzioni di codice di approfondimento e generazione di parte di essi e sulla pulizia del repository.
 
 L'architettura complessiva del software, la logica di business, la scelta dello stack tecnologico, il sistema di punteggio e reputazione, la validazione dei PDF, la progettazione del database e i flussi di interazione utente rimangono interamente frutto dell'elaborazione originale dell'autore.
 
