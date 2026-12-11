@@ -1,9 +1,8 @@
 import os
 from flask import Flask, jsonify, render_template, send_from_directory
-import flask_cors
 
 from backend.extensions import db, migrate, login_manager, cache, ma, limiter
-from backend.models import User, ExerciseSheet  # noqa: F401 (necessario per Alembic)
+from backend.models import User, ExerciseSheet
 from backend.routes.auth import auth_bp
 from backend.routes.sheets import sheets_bp
 from backend.routes.interactions import interactions_bp
@@ -15,7 +14,6 @@ def create_app():
     template_folder = os.path.join(project_root, "templates")
 
     app = Flask(__name__, template_folder=template_folder)
-    flask_cors.CORS(app)
 
     app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret-key-cambia-in-produzione")
     app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
@@ -43,8 +41,6 @@ def create_app():
     app.register_blueprint(auth_bp)
     app.register_blueprint(sheets_bp)
     app.register_blueprint(interactions_bp)
-
-    #frontend_dir = os.path.abspath(os.path.join(app.root_path, "..", "frontend"))
 
     @app.route("/robots.txt")
     def robots_txt():

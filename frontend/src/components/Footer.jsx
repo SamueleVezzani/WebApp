@@ -1,6 +1,5 @@
 import { Link } from "react-router";
 
-// componente 0 Footer
 export default function Footer() {
     return (
         <footer className="bg-dark text-light border-top py-4 mt-auto">

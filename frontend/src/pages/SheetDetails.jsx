@@ -8,7 +8,6 @@ export default function DetailsRoute({ user }) {
     return <SheetDetails sheetId={Number(id)} loggedUser={user} />;
 }
 
-// page 3 SheetDetails
 function SheetDetails({ sheetId, loggedUser }) {
     const [sheet, setSheet] = useState(null);
     const [loading, setLoading] = useState(true);

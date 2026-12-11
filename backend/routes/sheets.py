@@ -1,6 +1,6 @@
 from flask import Blueprint, request, jsonify, current_app, send_file
 from flask_login import login_required, current_user
-from backend.extensions import db, limiter
+from backend.extensions import db, limiter, cache
 from backend.models import ExerciseSheet, SheetComment, SheetDownload
 from backend.schemas import sheets_schema, sheet_schema
 from backend.validator import validate_pdf
@@ -113,6 +113,7 @@ def _ensure_thumbnail(sheet: ExerciseSheet) -> str | None:
     return thumb_path
 
 @sheets_bp.route("/sheets", methods=["GET"])
+@cache.cached(timeout=60, query_string=True, key_prefix="sheets_list")
 def list_sheets():
     MAX_Q_LENGTH = 200
     area=(request.args.get("area") or "").strip()
@@ -420,6 +421,7 @@ def upload_sheets():
         _remove_files(saved_paths)
         return jsonify({"error": "Errore durante il salvataggio della scheda nel database"}), 500
 
+    cache.clear()
     _ensure_thumbnail(new_sheet)  # best effort: se fallisce verrà rigenerata alla prima richiesta di preview
 
     return jsonify(sheet_schema.dump(new_sheet)), 201
@@ -457,6 +459,8 @@ def delete_sheet(sheet_id:int):
     except SQLAlchemyError:
         db.session.rollback()
         return jsonify({"error": "Errore durante l'eliminazione della scheda"}), 500
+
+    cache.clear()
 
     if thumb_path and os.path.isfile(thumb_path):
         try:
@@ -578,6 +582,8 @@ def update_sheet_metadata(sheet_id: int):
     except SQLAlchemyError:
         db.session.rollback()
         return jsonify({"error": "Errore durante il salvataggio delle modifiche"}), 500
+
+    cache.clear()
 
     return jsonify(sheet_schema.dump(sheet)), 200
 

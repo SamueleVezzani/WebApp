@@ -3,7 +3,6 @@ import { Link } from "react-router";
 import { apiFetch } from "../utils";
 import SheetCard from "../components/SheetCard";
 
-// page 0 HomePage
 export default function HomePage({ user }) {
     const [recentSheets, setRecentSheets] = useState([]);
     const [loading, setLoading] = useState(true);

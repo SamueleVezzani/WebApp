@@ -1,6 +1,5 @@
 import { Link } from "react-router";
 
-// componente 2 Navbar
 export default function Navbar({ user, onLogout }) {
     let menuUtente;
     if (user) {

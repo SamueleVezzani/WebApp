@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-// componente 1 SheetCard
+
 export default function SheetCard({ sheet }) {
     return (
         <div className="card h-100 shadow-sm">

@@ -2,7 +2,6 @@ import { useState, useEffect } from "react";
 import { AREE, apiFetch } from "../utils";
 import SheetCard from "../components/SheetCard";
 
-// page 2 Catalogue
 export default function Catalogue() {
     const [sheets, setSheets] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -10,8 +9,8 @@ export default function Catalogue() {
 
     const PER_PAGE = 12;
 
-    const [q, setQ] = useState(""); // testo digitato nel campo di ricerca
-    const [appliedQ, setAppliedQ] = useState(""); // testo effettivamente cercato (dopo "Cerca")
+    const [q, setQ] = useState("");
+    const [appliedQ, setAppliedQ] = useState("");
     const [area, setArea] = useState("");
     const [onlySolutions, setOnlySolutions] = useState(false);
     const [sort, setSort] = useState("created_at_desc");

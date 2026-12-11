@@ -44,7 +44,7 @@ class ExerciseSheet(db.Model):
         db.Index("index_sheet_filters", "area", "subject", "category", "difficulty"),
         db.Index("index_sheet_user_created", "user_id", "created_at"),
 
-        CheckConstraint(
+        CheckConstraint( 
             "(has_solutions.is(True)) OR (solution_file_path IS NULL AND solution_file_hash IS NULL)",
             name="check_sheet_solutions_consistency",
         ),

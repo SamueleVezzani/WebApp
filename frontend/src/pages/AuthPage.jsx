@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { AREE, apiFetch } from "../utils";
 
-// page 1 AuthPage
 export default function AuthPage({ initialMode = "login", onSwitchMode, onSuccess }) {
 
     const [isLogin, setIsLogin] = useState(initialMode !== "register");
