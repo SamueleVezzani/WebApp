@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router";
-import { apiFetch } from "../utils";
+import { apiFetch, AREE as AREAS } from "../utils";
 
 export default function ProfilePage({ user, onAccountDeleted, onUserUpdate }) {
     const [mySheets, setMySheets] = useState([]);
@@ -13,6 +13,12 @@ export default function ProfilePage({ user, onAccountDeleted, onUserUpdate }) {
     const [savingBio, setSavingBio] = useState(false);
     const [bioError, setBioError] = useState(null);
 
+    // stati per la modifica dell'area
+    const [editingArea, setEditingArea] = useState(false);
+    const [areaInput, setAreaInput] = useState(user?.area || "");
+    const [savingArea, setSavingArea] = useState(false);
+    const [areaError, setAreaError] = useState(null);
+
     // stati per l'eliminazione dell'account
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const [deletePassword, setDeletePassword] = useState("");
@@ -21,6 +27,7 @@ export default function ProfilePage({ user, onAccountDeleted, onUserUpdate }) {
 
     useEffect(() => {
         setBioInput(user?.bio || "");
+        setAreaInput(user?.area || "");
     }, [user]);
 
     useEffect(() => {
@@ -55,6 +62,25 @@ export default function ProfilePage({ user, onAccountDeleted, onUserUpdate }) {
             setBioError(err.message);
         } finally {
             setSavingBio(false);
+        }
+    }
+
+    async function handleSaveArea(event) {
+        event.preventDefault();
+        setSavingArea(true);
+        setAreaError(null);
+
+        try {
+            const updatedUser = await apiFetch("/api/me/profile", {
+                method: "PATCH",
+                body: JSON.stringify({ area: areaInput }),
+            });
+            onUserUpdate(updatedUser);
+            setEditingArea(false);
+        } catch (err) {
+            setAreaError(err.message);
+        } finally {
+            setSavingArea(false);
         }
     }
 
@@ -218,9 +244,63 @@ export default function ProfilePage({ user, onAccountDeleted, onUserUpdate }) {
                         )}
 
                         <ul className="list-group list-group-flush text-start small border-top">
-                            <li className="list-group-item d-flex justify-content-between px-0">
-                                <span className="text-muted">Area di studio</span>
-                                <strong>{testoArea}</strong>
+                            <li className="list-group-item px-0">
+                                <div className="d-flex justify-content-between align-items-center">
+                                    <span className="text-muted">Area di studio</span>
+                                    {!editingArea && (
+                                        <div className="d-flex align-items-center gap-2">
+                                            <strong>{testoArea}</strong>
+                                            <button
+                                                type="button"
+                                                className="btn btn-link btn-sm p-0 text-decoration-none"
+                                                onClick={() => {
+                                                    setAreaError(null);
+                                                    setAreaInput(user.area || "");
+                                                    setEditingArea(true);
+                                                }}
+                                            >Modifica
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {editingArea && (
+                                    <form onSubmit={handleSaveArea} className="mt-2">
+                                        {areaError && (
+                                            <div className="alert alert-danger py-1 small">{areaError}</div>
+                                        )}
+                                        <select
+                                            className="form-select form-select-sm mb-2"
+                                            value={areaInput}
+                                            onChange={(e) => setAreaInput(e.target.value)}
+                                            required
+                                        >
+                                            <option value="">Seleziona un'area...</option>
+                                            {AREAS.map((area) => (
+                                                <option key={area} value={area}>
+                                                    {area}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <div className="d-flex justify-content-end gap-1">
+                                            <button
+                                                type="button"
+                                                className="btn btn-light btn-sm border"
+                                                onClick={() => setEditingArea(false)}
+                                                disabled={savingArea}
+                                            >
+                                                Annulla
+                                            </button>
+                                            <button
+                                                type="submit"
+                                                className="btn btn-primary btn-sm"
+                                                disabled={savingArea || !areaInput}
+                                            >
+                                                {savingArea ? "Salvo..." : "Salva"}
+                                            </button>
+                                        </div>
+                                    </form>
+                                )}
                             </li>
                             <li className="list-group-item d-flex justify-content-between px-0">
                                 <span className="text-muted">Reputazione</span>

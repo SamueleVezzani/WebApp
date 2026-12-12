@@ -36,8 +36,13 @@ def register():
     if bio and len(bio) > MAX_BIO_LENGTH:
         return jsonify({"error": f"La bio non può superare i {MAX_BIO_LENGTH} caratteri"}), 400
 
-    existing_user_username = User.query.filter_by(username=username).first()
-    existing_user_email = User.query.filter_by(email=email).first()
+    existing_user_username = db.session.execute(
+        db.select(User).filter_by(username=username)
+    ).scalar_one_or_none()
+
+    existing_user_email = db.session.execute(
+        db.select(User).filter_by(email=email)
+    ).scalar_one_or_none()
 
     if existing_user_username:
         return jsonify({"error": "username già in uso"}), 409
@@ -76,7 +81,9 @@ def login():
     if not email or not password:
         return jsonify({"error": "Email e password sono obbligatorie"}), 400
 
-    user = User.query.filter_by(email=email).first()
+    user = db.session.execute(
+        db.select(User).filter_by(email=email)
+    ).scalar_one_or_none()
 
     if not user or not user.check_password(password):
         return jsonify({"error": "email o password non validi"}), 401
@@ -100,7 +107,7 @@ def logout():
 def me():
     if not current_user.is_authenticated:
         return jsonify({"user": None}), 200
-    return jsonify({"user": user_schema.dump(current_user)}), 200
+    return jsonify({"user": user_schema.dump(current_user)}), 200 # wrapper perché nel caso di utente non loggato può essere {user:null}
 
 
 @auth_bp.route("/me/profile", methods=["PATCH"])

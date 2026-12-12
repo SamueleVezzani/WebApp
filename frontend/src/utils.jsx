@@ -25,5 +25,5 @@ export async function apiFetch(endpoint, options = {}) {
     if (!res.ok) {
         throw new Error((data && data.error) || rawText || `Errore ${res.status}`);
     }
-    return data ?? {};
+    return data ?? {}; // Nullish Coalescing
 }

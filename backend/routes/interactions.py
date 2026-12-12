@@ -20,7 +20,7 @@ def _serialize_comment(c: SheetComment) -> dict:
     }
 
 
-@interactions_bp.route("/sheets/<int:sheet_id>/comments", methods=["GET"]) #mostra commenti
+@interactions_bp.route("/sheets/<int:sheet_id>/comments", methods=["GET"]) # mostra commenti
 def get_sheet_comments(sheet_id: int):
     sheet = db.session.get(ExerciseSheet, sheet_id)
     if sheet is None:
@@ -33,13 +33,13 @@ def get_sheet_comments(sheet_id: int):
             .order_by(SheetComment.created_at.desc())
         )
         .scalars()
-        .all()
+        .all() # estrae gli elementi dalla tupla e li converte in una lista
     )
 
     return jsonify([_serialize_comment(c) for c in comments]), 200
 
 
-@interactions_bp.route("/sheets/<int:sheet_id>/comments", methods=["POST"]) #pubblicare commento
+@interactions_bp.route("/sheets/<int:sheet_id>/comments", methods=["POST"]) # pubblicare commento
 @login_required
 @limiter.limit("20 per minute")
 def create_sheet_comment(sheet_id: int):
@@ -87,7 +87,7 @@ def create_sheet_comment(sheet_id: int):
     return jsonify(_serialize_comment(comment)), 201
 
 
-@interactions_bp.route("/comments/<int:comment_id>", methods=["DELETE"]) #eliminare un proprio commento relativo a una scheda
+@interactions_bp.route("/comments/<int:comment_id>", methods=["DELETE"]) # eliminare un proprio commento relativo a una scheda
 @login_required
 @limiter.limit("20 per minute")
 def delete_comment(comment_id: int):
@@ -126,19 +126,19 @@ def get_sheet_rating(sheet_id: int):
 
     user_rating = None
     if current_user.is_authenticated:
-        existing = SolutionRating.query.filter_by(
-            sheet_id=sheet_id,
-            user_id=current_user.id,
-        ).first()
+        existing= db.session.execute(
+            db.select(SolutionRating)
+            .filter_by(sheet_id=sheet_id, user_id=current_user.id)
+        ).scalar_one_or_none() # estrae dal Result l'oggetto SolutionRating
         if existing:
             user_rating = existing.rating
 
     return jsonify({
         "sheet_id": sheet_id,
         "has_solutions": True,
-        "average_rating": round(sheet.solution_rating_avg, 2) if sheet.solution_rating_avg is not None else None,
-        "ratings_count": sheet.solution_ratings_count or 0,
-        "user_rating": user_rating,
+        "average_rating": round(sheet.solution_rating_avg, 2) if sheet.solution_rating_avg is not None else None, # media
+        "ratings_count": sheet.solution_ratings_count or 0, # numero di voti
+        "user_rating": user_rating, # voto personale dell'utente loggato
     }), 200
 
 
@@ -165,10 +165,10 @@ def set_sheet_rating(sheet_id: int):
     if sheet.user_id == current_user.id:
         return jsonify({"error": "Non puoi valutare una scheda caricata da te"}), 403
 
-    existing = SolutionRating.query.filter_by(
-        sheet_id=sheet_id,
-        user_id=current_user.id,
-    ).first()
+    existing= db.session.execute(
+                db.select(SolutionRating)
+                .filter_by(sheet_id=sheet_id, user_id=current_user.id)
+            ).scalar_one_or_none()
 
     if existing is None:
         existing = SolutionRating(
@@ -185,7 +185,6 @@ def set_sheet_rating(sheet_id: int):
         recalculate_sheet_rating(sheet)
         recalculate_user_reputation(sheet.user)
         db.session.commit()
-
     except SQLAlchemyError:
         db.session.rollback()
         return jsonify({"error": "Errore durante il salvataggio della valutazione"}), 500
